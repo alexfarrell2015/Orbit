@@ -62,6 +62,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -69,6 +70,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -104,6 +106,7 @@ import dev.orbit.launcher.data.Look
 import dev.orbit.launcher.data.Systems
 import dev.orbit.launcher.input.Btn
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -166,13 +169,6 @@ fun HomeScreen(c: HomeController) {
             }
 
             if (theme.scanlines) Scanlines()
-            c.store?.let { StoreOverlay(c, it, accent) }
-            c.menus.forEach { MenuOverlay(c, it, accent) }
-            c.form?.let { FormOverlay(c, it) }
-            c.launching?.let { LaunchOverlay(c, it, accent) }
-            c.search?.let { SearchOverlay(c, it, accent) }
-            c.quick?.let { QuickMenuOverlay(c, it, accent) }
-            c.toast?.let { Toast(it) }
             AnimatedVisibility(
                 visible = c.detailsExpanded && game != null,
                 enter = fadeIn(tween(170)) + slideInVertically(tween(220)) { it / 3 },
@@ -180,6 +176,13 @@ fun HomeScreen(c: HomeController) {
             ) {
                 game?.let { ExpandedGameDetails(c, it, accent) }
             }
+            c.store?.let { StoreOverlay(c, it, accent) }
+            c.menus.forEach { MenuOverlay(c, it, accent) }
+            c.form?.let { FormOverlay(c, it) }
+            c.launching?.let { LaunchOverlay(c, it, accent) }
+            c.search?.let { SearchOverlay(c, it, accent) }
+            c.quick?.let { QuickMenuOverlay(c, it, accent) }
+            c.toast?.let { Toast(it) }
             if (c.booting) BootIntro(c, accentColor(look, theme, "").takeIf { look.accent != "auto" || theme.accent != null } ?: Color(0xFF4D7CFF))
         }
     }
@@ -715,8 +718,20 @@ private fun ExpandedGameDetails(c: HomeController, game: Game, accent: Color) {
     val scroll = rememberScrollState()
     val screenshotsState = rememberLazyListState()
     val density = androidx.compose.ui.platform.LocalDensity.current
-    LaunchedEffect(c.detailScroll) {
-        scroll.animateScrollTo(with(density) { c.detailScroll.dp.roundToPx() })
+    val scrollScope = rememberCoroutineScope()
+    DisposableEffect(c, scroll, density, scrollScope) {
+        c.setDetailsScroller { deltaDp ->
+            if (deltaDp < 0 && scroll.value == 0) {
+                false
+            } else {
+                val deltaPx = with(density) { deltaDp.dp.roundToPx() }
+                scrollScope.launch {
+                    scroll.animateScrollTo((scroll.value + deltaPx).coerceIn(0, scroll.maxValue))
+                }
+                true
+            }
+        }
+        onDispose { c.setDetailsScroller(null) }
     }
     LaunchedEffect(c.detailsIndex, metadata?.screenshots?.size) {
         val count = metadata?.screenshots?.size ?: 0
@@ -739,7 +754,17 @@ private fun ExpandedGameDetails(c: HomeController, game: Game, accent: Color) {
                     fontSize = 32.sp,
                     modifier = Modifier.clip(CircleShape).clickable { c.closeGameDetails() }.padding(horizontal = 12.dp),
                 )
-                Text(game.title, color = theme.text, fontSize = 25.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text(game.title, color = theme.text, fontSize = 25.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    game.logo?.let { logo ->
+                        AsyncImage(
+                            model = artRequest(logo, c.artVersion),
+                            contentDescription = game.title,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.height(34.dp).widthIn(max = 220.dp),
+                        )
+                    }
+                }
                 PlayButton(focused = false) { c.play(game) }
                 Spacer(Modifier.width(10.dp))
                 RoundButton(if (game.favorite) Icons.Filled.Star else Icons.Filled.StarBorder, false) { c.toggleFavoriteCurrent() }
@@ -757,8 +782,11 @@ private fun ExpandedGameDetails(c: HomeController, game: Game, accent: Color) {
                     )
                     Text(tr("Жанри: %s", metadata?.genres?.joinToString(", ")?.takeIf { it.isNotBlank() } ?: tr("Немає даних")), color = theme.dim, fontSize = 13.sp)
                     Text(tr("Розробник: %s", metadata?.developer?.takeIf { it.isNotBlank() } ?: tr("Немає даних")), color = theme.dim, fontSize = 13.sp)
+                    Text(tr("Видавець: %s", metadata?.publisher?.takeIf { it.isNotBlank() } ?: tr("Немає даних")), color = theme.dim, fontSize = 13.sp)
                     Text(tr("Дата виходу: %s", metadata?.releaseDate?.takeIf { it.isNotBlank() } ?: tr("Немає даних")), color = theme.dim, fontSize = 13.sp)
+                    Text(tr("Можливості: %s", metadata?.features?.joinToString(", ")?.takeIf { it.isNotBlank() } ?: tr("Немає даних")), color = theme.dim, fontSize = 13.sp)
                     Text(tr("Зіграно: %s", formatDuration(game.playTime)), color = theme.dim, fontSize = 13.sp)
+                    if (game.lastPlayed > 0) Text(tr("Остання гра: ") + relative(game.lastPlayed), color = theme.dim, fontSize = 13.sp)
                     Text(
                         tr(if (game.metadataCheckedAt == 0L) "Завантаження інформації про гру…" else "Джерело метаданих: Steam / Wikipedia або ручний запис"),
                         color = theme.dim, fontSize = 11.sp,

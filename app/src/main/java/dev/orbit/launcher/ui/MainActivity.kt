@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity(), HomeController.Host {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         app = application as OrbitApp
-        dev.orbit.launcher.I18n.lang = app.prefs.uiLang.ifBlank { dev.orbit.launcher.I18n.systemDefault() }
+        dev.orbit.launcher.I18n.lang = app.prefs.uiLang.ifBlank { "ru" }
         controller = HomeController(app, lifecycleScope, this)
         pad = Gamepad(controller::onButton)
         // анімація лише при «холодному» старті, не при повороті екрана
@@ -76,6 +76,7 @@ class MainActivity : ComponentActivity(), HomeController.Host {
         watchBattery()
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.attributes = window.attributes.apply { preferredRefreshRate = 120f }
         hideSystemBars()
 
         lifecycleScope.launch { app.library.games.collect { controller.games = it } }

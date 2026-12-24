@@ -61,9 +61,9 @@ class GameMetadataFetcher {
         val data = entry["data"]?.jsonObject ?: return null
         return GameMetadata(
             description = cleanHtml(
-                data["short_description"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-                    ?: data["detailed_description"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-            ).take(MAX_DESCRIPTION_CHARS),
+                data["detailed_description"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                    ?: data["short_description"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            ),
             screenshots = data["screenshots"]?.jsonArray.orEmpty().mapNotNull { item ->
                 val shot = item.jsonObject
                 shot["path_thumbnail"]?.jsonPrimitive?.contentOrNull
@@ -71,7 +71,9 @@ class GameMetadataFetcher {
             }.distinct().take(MAX_SCREENSHOTS),
             genres = data["genres"]?.jsonArray.strings("description").take(MAX_GENRES),
             developer = data["developers"]?.jsonArray.strings().take(MAX_DEVELOPERS).joinToString(", "),
+            publisher = data["publishers"]?.jsonArray.strings().take(MAX_DEVELOPERS).joinToString(", "),
             releaseDate = data["release_date"]?.jsonObject?.get("date")?.jsonPrimitive?.contentOrNull.orEmpty(),
+            features = data["categories"]?.jsonArray.strings("description").take(MAX_FEATURES),
         )
     }
 
@@ -177,9 +179,9 @@ class GameMetadataFetcher {
 
     private companion object {
         const val TAG = "OrbitGameMetadata"
-        const val MAX_DESCRIPTION_CHARS = 1200
         const val MAX_SCREENSHOTS = 8
         const val MAX_GENRES = 5
         const val MAX_DEVELOPERS = 3
+        const val MAX_FEATURES = 8
     }
 }

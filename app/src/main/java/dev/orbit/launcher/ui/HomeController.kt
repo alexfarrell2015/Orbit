@@ -62,6 +62,7 @@ enum class Zone { Tabs, Row, Actions, Details }
 class MenuItem(
     val label: String,
     val value: String? = null,
+    val icon: ImageVector? = null,
     val action: () -> Unit,
 )
 
@@ -128,7 +129,6 @@ class HomeController(
     var zone by mutableStateOf(if (Themes.byId(look.theme).layout == Layout.Slices) Zone.Tabs else Zone.Row)
     var actionIndex by mutableIntStateOf(0)
     var detailsIndex by mutableIntStateOf(0)
-    var detailScroll by mutableIntStateOf(0)
     var detailsExpanded by mutableStateOf(false)
     val menus = mutableStateListOf<Menu>()
     var form by mutableStateOf<TextForm?>(null)
@@ -147,6 +147,7 @@ class HomeController(
     private var lastScan = 0L
     private var toastJob: Job? = null
     private val metadataLookups = mutableSetOf<String>()
+    private var detailsScroller: ((Int) -> Boolean)? = null
 
     val artProgress = app.art.progress
 
@@ -624,7 +625,10 @@ class HomeController(
         val next = (tabIndex + delta).coerceIn(0, tabs.lastIndex)
         if (next != tabIndex) {
             tabIndex = next
-            if (zone == Zone.Details) zone = Zone.Row
+            if (detailsExpanded || zone == Zone.Details) {
+                detailsExpanded = false
+                zone = Zone.Row
+            }
             sounds.play(Sounds.S.Tab); host.haptic()
         }
     }
@@ -656,10 +660,7 @@ class HomeController(
             Btn.L2 -> setSel(sel - 6)
             Btn.R2 -> setSel(sel + 6)
             Btn.Up -> { zone = Zone.Tabs; move() }
-            Btn.Down -> if (currentGame != null) {
-                if (theme.id == "orbit") showGameDetails()
-                else { zone = Zone.Actions; actionIndex = 0; move() }
-            }
+            Btn.Down -> if (currentGame != null) { zone = Zone.Actions; actionIndex = 0; move() }
             Btn.A -> current?.let(::activate)
             Btn.B -> backInRow()
             else -> Unit
@@ -723,8 +724,8 @@ class HomeController(
                 detailsIndex = Math.floorMod(detailsIndex + 1, screenshots.size)
                 move()
             }
-            Btn.Up -> if (detailScroll > 0) detailScroll = (detailScroll - 180).coerceAtLeast(0) else closeGameDetails()
-            Btn.Down -> detailScroll += 180
+            Btn.Up -> if (detailsScroller?.invoke(-180) != true) closeGameDetails()
+            Btn.Down -> detailsScroller?.invoke(180)
             Btn.B -> closeGameDetails()
             Btn.A -> currentGame?.let(::play)
             else -> Unit
@@ -734,7 +735,6 @@ class HomeController(
     fun showGameDetails() {
         val game = currentGame ?: return
         detailsExpanded = true
-        detailScroll = 0
         detailsIndex = 0
         zone = Zone.Details
         loadMetadata(game)
@@ -743,9 +743,12 @@ class HomeController(
 
     fun closeGameDetails() {
         detailsExpanded = false
-        detailScroll = 0
         zone = Zone.Actions
         move()
+    }
+
+    fun setDetailsScroller(scroller: ((Int) -> Boolean)?) {
+        detailsScroller = scroller
     }
 
     fun setSel(i: Int) {
@@ -1028,8 +1031,8 @@ class HomeController(
                 MenuItem(tr("Емулятори")) { openEmulatorDefaults() },
                 MenuItem(tr("Картинки"), if (prefs.steamGridKey.isBlank()) tr("без ключа SteamGridDB") else null) { openArtMenu() },
                 MenuItem(tr("Геймпад і запуск")) { openControllerMenu() },
-                MenuItem(tr("Налаштування Android")) { host.openAndroidSettings() },
-                MenuItem(tr("Файли")) { host.openFilePicker() },
+                MenuItem(tr("Налаштування Android"), icon = Icons.Filled.Settings) { host.openAndroidSettings() },
+                MenuItem(tr("Файли"), icon = Icons.Filled.Folder) { host.openFilePicker() },
                 MenuItem(tr("Версія"), BuildConfig.VERSION_NAME) {},
             )
         })
@@ -1307,8 +1310,10 @@ class HomeController(
                 FormField(tr("Steam App ID"), current.metadataAppId?.toString().orEmpty()),
                 FormField(tr("Опис"), metadata?.description.orEmpty()),
                 FormField(tr("Розробник"), metadata?.developer.orEmpty()),
+                FormField(tr("Видавець"), metadata?.publisher.orEmpty()),
                 FormField(tr("Жанри"), metadata?.genres?.joinToString(", ").orEmpty()),
                 FormField(tr("Дата виходу"), metadata?.releaseDate.orEmpty()),
+                FormField(tr("Можливості"), metadata?.features?.joinToString(", ").orEmpty()),
                 FormField(tr("Скріншоти (URL через пробіл)"), metadata?.screenshots?.joinToString(" ").orEmpty()),
             ),
         ) { values ->
@@ -1321,9 +1326,11 @@ class HomeController(
             val editedMetadata = if (hasManualValues) dev.orbit.launcher.data.GameMetadata(
                 description = values[1].trim(),
                 developer = values[2].trim(),
-                genres = values[3].split(',').map(String::trim).filter(String::isNotEmpty),
-                releaseDate = values[4].trim(),
-                screenshots = values[5].split(Regex("[,\\s]+")).filter { it.startsWith("https://") || it.startsWith("http://") },
+                publisher = values[3].trim(),
+                genres = values[4].split(',').map(String::trim).filter(String::isNotEmpty),
+                releaseDate = values[5].trim(),
+                features = values[6].split(',').map(String::trim).filter(String::isNotEmpty),
+                screenshots = values[7].split(Regex("[,\\s]+")).filter { it.startsWith("https://") || it.startsWith("http://") },
             ) else null
             val updated = current.copy(
                 metadataAppId = appId,

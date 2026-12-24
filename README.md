@@ -2,7 +2,7 @@
 
 Orbit turns an Android phone with a controller into something that feels like a console. It puts your emulators, Android games and PC streaming (Moonlight) into one fullscreen launcher, with 13 console-inspired themes, full controller navigation and automatic box art.
 
-**[⬇ Download the latest APK](../../releases/latest)** · Android 10+ · English / Українська / Русский
+**[⬇ Download the latest APK](../../releases/latest)** · Android 10+ · Русский / English / Українська
 
 ---
 
@@ -27,7 +27,7 @@ Orbit turns an Android phone with a controller into something that feels like a 
   - the Steam store (for Steam games);
   - SteamGridDB (with your free API key);
   - libretro-thumbnails, using fuzzy name matching.
-- **Steam-style game details** in the default Orbit theme: free Steam Store or Wikipedia/Wikidata metadata, screenshots where available, genres, developer, release date and Orbit playtime. Swipe up or press Down to expand; manually match by Steam App ID or edit metadata when needed. Details are cached with the game library.
+- **Steam-style game details** in the default Orbit theme: free Steam Store or Wikipedia/Wikidata metadata, full descriptions, screenshots, genres, developer/publisher, supported features, release date and Orbit playtime. Swipe up or press Down from Play to expand; manually match by Steam App ID or edit metadata when needed. Details are cached with the game library.
 - **Store tab:**
   - 1,000+ free homebrew games from Homebrew Hub and Universal-DB;
   - your own catalog sources;
@@ -43,9 +43,11 @@ Orbit turns an Android phone with a controller into something that feels like a 
   - multi-disc games (automatic `.m3u`).
 - **Quick menu** on the Guide button: resume the game, brightness, volume, Wi-Fi, Bluetooth, battery of phone and controller.
 - **Orbit on-screen keyboard** built for touch, physical keyboards and controllers (EN/UA/RU layouts); search results stay alongside the keyboard without opening Android's keyboard.
+- **PS5-style launch handoff**: the interface fades away as game-specific fullscreen art and logo appear with an original synthesized launch cue. The transition can be disabled in Appearance settings.
+- **Android Settings and Files** shortcuts are available directly from Orbit Settings.
 - **Polish:**
   - 6 boot intros to choose from (or random) and 4 app icons;
-  - launch animations, with the PS5 camera transition enabled by default;
+  - launch animations, with the fullscreen PS5-style handoff enabled by default;
   - soft synthesized UI sounds;
   - optional ambient background music;
   - accent color taken from the cover art.
@@ -155,7 +157,7 @@ The script prints a link like `http://192.168.0.10:8765/catalog.json`. Add it as
 
 | Button | Action |
 |---|---|
-| D-pad / stick | move (L2/R2 jump by 6) |
+| D-pad / stick | move (in Orbit, Down from a game focuses Play; Down again opens details; Up or B returns) |
 | A | play / open |
 | B | back / to the start of the row |
 | X | favorite |
@@ -168,6 +170,7 @@ The script prints a link like `http://192.168.0.10:8765/catalog.json`. Add it as
 
 Touch works everywhere too:
 - tap selects, tap again to play;
+- swipe up from the selected game to open its details;
 - long-press opens game options;
 - the button hints at the bottom are tappable.
 

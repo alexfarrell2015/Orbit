@@ -70,7 +70,9 @@ data class GameMetadata(
     val screenshots: List<String> = emptyList(),
     val genres: List<String> = emptyList(),
     val developer: String = "",
+    val publisher: String = "",
     val releaseDate: String = "",
+    val features: List<String> = emptyList(),
 )
 
 @Serializable

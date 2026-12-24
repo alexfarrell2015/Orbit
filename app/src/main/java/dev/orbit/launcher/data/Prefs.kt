@@ -67,10 +67,10 @@ class Prefs(context: Context) {
     // ---- колір ----
     var coverAccent by bool("cover_accent", false)
 
-    /** Мова інтерфейсу: uk / en / ru; порожньо — як у системи */
-    var uiLang by str("ui_lang", "")
+    /** Мова інтерфейсу: uk / en / ru */
+    var uiLang by str("ui_lang", "ru")
     /** Розкладка екранної клавіатури пошуку: 0 EN, 1 УКР, 2 РУС */
-    var searchLang by int("search_lang", 0)
+    var searchLang by int("search_lang", 2)
     /** Persistent user-defined game sections, ordered as displayed in the navigation bar. */
     var customSections: List<String>
         get() = sp.getString("custom_sections", "").orEmpty().split('\n').filter { it.isNotBlank() }
