@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -15,6 +16,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -22,6 +27,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +35,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -39,6 +46,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -78,6 +87,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -100,6 +110,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.sin
+import kotlin.math.abs
 
 /** Поточна тема доступна всім компонентам */
 val LocalTheme = staticCompositionLocalOf { Themes.all.first() }
@@ -126,7 +137,21 @@ fun HomeScreen(c: HomeController) {
         LocalTheme provides theme,
         LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = theme.font, color = theme.text),
     ) {
-        Box(Modifier.fillMaxSize().background(theme.bg)) {
+        Box(
+            Modifier.fillMaxSize().background(theme.bg)
+                .pointerInput(theme.id, game?.id, c.detailsExpanded) {
+                    if (theme.id == "orbit" && game != null && !c.detailsExpanded) {
+                        var drag = 0f
+                        detectVerticalDragGestures(
+                            onDragEnd = {
+                                if (drag < -72f) c.showGameDetails()
+                                drag = 0f
+                            },
+                            onVerticalDrag = { _, amount -> drag += amount },
+                        )
+                    }
+                },
+        ) {
             Backdrop(c, game, accent)
 
             when (theme.layout) {
@@ -148,6 +173,13 @@ fun HomeScreen(c: HomeController) {
             c.search?.let { SearchOverlay(c, it, accent) }
             c.quick?.let { QuickMenuOverlay(c, it, accent) }
             c.toast?.let { Toast(it) }
+            AnimatedVisibility(
+                visible = c.detailsExpanded && game != null,
+                enter = fadeIn(tween(170)) + slideInVertically(tween(220)) { it / 3 },
+                exit = fadeOut(tween(130)) + slideOutVertically(tween(170)) { it / 3 },
+            ) {
+                game?.let { ExpandedGameDetails(c, it, accent) }
+            }
             if (c.booting) BootIntro(c, accentColor(look, theme, "").takeIf { look.accent != "auto" || theme.accent != null } ?: Color(0xFF4D7CFF))
         }
     }
@@ -603,17 +635,18 @@ private fun GameDetailsPanel(c: HomeController, game: Game, centered: Boolean) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
             .background(theme.panel.copy(alpha = 0.72f))
+            .clickable { c.showGameDetails() }
             .padding(horizontal = 12.dp, vertical = 9.dp),
         horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
     ) {
         Text(
             metadata?.description?.takeIf { it.isNotBlank() }
                 ?: if (game.metadataCheckedAt == 0L) tr("Завантаження інформації про гру…")
-                else tr("Додаткова інформація недоступна"),
+                else tr("Проведіть угору або натисніть ↓, щоб відкрити деталі гри"),
             color = theme.text.copy(alpha = 0.9f),
             fontSize = 13.sp,
             lineHeight = 17.sp,
-            maxLines = 3,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = alignment,
         )
@@ -670,6 +703,99 @@ private fun GameDetailsPanel(c: HomeController, game: Game, centered: Boolean) {
         } else if (game.playTime > 0) {
             Spacer(Modifier.height(4.dp))
             Text(tr("Зіграно: %s", formatDuration(game.playTime)), color = theme.dim, fontSize = 11.sp)
+        }
+        Text(tr("↓ Деталі гри"), color = theme.dim, fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
+    }
+}
+
+@Composable
+private fun ExpandedGameDetails(c: HomeController, game: Game, accent: Color) {
+    val theme = LocalTheme.current
+    val metadata = game.metadata
+    val scroll = rememberScrollState()
+    val screenshotsState = rememberLazyListState()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    LaunchedEffect(c.detailScroll) {
+        scroll.animateScrollTo(with(density) { c.detailScroll.dp.roundToPx() })
+    }
+    LaunchedEffect(c.detailsIndex, metadata?.screenshots?.size) {
+        val count = metadata?.screenshots?.size ?: 0
+        if (count > 0) screenshotsState.animateScrollToItem(c.detailsIndex.coerceIn(0, count - 1))
+    }
+
+    Box(Modifier.fillMaxSize().background(theme.bg)) {
+        AsyncImage(
+            model = artRequest(game.hero ?: game.cover, c.artVersion),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize().alpha(0.16f),
+        )
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), theme.bg.copy(alpha = 0.97f)))))
+        Column(Modifier.fillMaxSize().padding(horizontal = 42.dp, vertical = 18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "‹",
+                    color = theme.text,
+                    fontSize = 32.sp,
+                    modifier = Modifier.clip(CircleShape).clickable { c.closeGameDetails() }.padding(horizontal = 12.dp),
+                )
+                Text(game.title, color = theme.text, fontSize = 25.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                PlayButton(focused = false) { c.play(game) }
+                Spacer(Modifier.width(10.dp))
+                RoundButton(if (game.favorite) Icons.Filled.Star else Icons.Filled.StarBorder, false) { c.toggleFavoriteCurrent() }
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                GameArt(game, c.artVersion, big = true, modifier = Modifier.width(180.dp).fillMaxHeight(0.78f).clip(RoundedCornerShape(14.dp)))
+                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(metaLine(game), color = accent, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(tr("Опис"), color = theme.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        metadata?.description?.takeIf { it.isNotBlank() }
+                            ?: tr("Опис недоступний. Ви можете зіставити гру вручну в меню «Інформація про гру»."),
+                        color = theme.text.copy(alpha = 0.88f), fontSize = 14.sp, lineHeight = 20.sp,
+                    )
+                    Text(tr("Жанри: %s", metadata?.genres?.joinToString(", ")?.takeIf { it.isNotBlank() } ?: tr("Немає даних")), color = theme.dim, fontSize = 13.sp)
+                    Text(tr("Розробник: %s", metadata?.developer?.takeIf { it.isNotBlank() } ?: tr("Немає даних")), color = theme.dim, fontSize = 13.sp)
+                    Text(tr("Дата виходу: %s", metadata?.releaseDate?.takeIf { it.isNotBlank() } ?: tr("Немає даних")), color = theme.dim, fontSize = 13.sp)
+                    Text(tr("Зіграно: %s", formatDuration(game.playTime)), color = theme.dim, fontSize = 13.sp)
+                    Text(
+                        tr(if (game.metadataCheckedAt == 0L) "Завантаження інформації про гру…" else "Джерело метаданих: Steam / Wikipedia або ручний запис"),
+                        color = theme.dim, fontSize = 11.sp,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(tr("Скріншоти"), color = theme.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Text(
+                            tr("Змінити інформацію"),
+                            color = accent,
+                            fontSize = 12.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable { c.optionsCurrent() }.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                    if (metadata?.screenshots.isNullOrEmpty()) {
+                        Text(tr("Скріншоти відсутні — додайте URL через «Інформація про гру»."), color = theme.dim, fontSize = 12.sp)
+                    } else {
+                        LazyRow(state = screenshotsState, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            itemsIndexed(metadata!!.screenshots, key = { index, url -> "$index:$url" }) { index, url ->
+                                val context = LocalContext.current
+                                val request = remember(url) {
+                                    ImageRequest.Builder(context).data(url).memoryCacheKey(url).diskCacheKey(url).crossfade(false).build()
+                                }
+                                AsyncImage(
+                                    model = request,
+                                    contentDescription = tr("Знімок екрана гри"),
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.size(width = 224.dp, height = 126.dp)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .border(if (c.zone == Zone.Details && index == c.detailsIndex) 2.dp else 0.dp, accent, RoundedCornerShape(9.dp)),
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                }
+            }
+            Text(tr("B / ↓ провести вниз — повернутися · ← / → — скріншоти · A — грати"), color = theme.dim, fontSize = 11.sp)
         }
     }
 }

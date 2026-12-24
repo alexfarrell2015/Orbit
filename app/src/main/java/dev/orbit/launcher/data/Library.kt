@@ -52,7 +52,11 @@ class Library(private val context: Context, private val prefs: Prefs) {
                 val old = byId[fresh.id] ?: return@map fresh
                 // стара автоматична назва (наприклад «EBOOT») -> нова, якщо користувач не перейменовував
                 val autoOld = old.path?.let { RomScanner.cleanTitle(File(it).nameWithoutExtension) }
-                if (old.kind == GameKind.ROM && old.title == autoOld && fresh.title != autoOld) old.copy(title = fresh.title) else old
+                when {
+                    old.kind == GameKind.ROM && old.title == autoOld && fresh.title != autoOld -> old.copy(title = fresh.title)
+                    old.kind == GameKind.ANDROID && !old.titleLocked -> old.copy(title = fresh.title)
+                    else -> old
+                }
             }
             val scannedIds = scanned.map { it.id }.toSet()
             // Вручну додані Android-ігри та Moonlight лишаються, якщо застосунок ще встановлений

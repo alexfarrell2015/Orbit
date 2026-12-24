@@ -83,6 +83,8 @@ class HomeController(
     interface Host {
         fun hasAllFiles(): Boolean
         fun openAllFilesSettings()
+        fun openAndroidSettings()
+        fun openFilePicker()
         fun pickRomFolder()
         fun pickImage(onPicked: (Uri) -> Unit)
         fun isHomeEnabled(): Boolean
@@ -106,6 +108,8 @@ class HomeController(
     }
 
     private val prefs = app.prefs
+    var sectionNames by mutableStateOf(prefs.customSections)
+        private set
 
     private companion object {
         /** Збільшуй, коли покращуєш пошук картинок — ігри без картинок перешукаються */
@@ -124,6 +128,8 @@ class HomeController(
     var zone by mutableStateOf(if (Themes.byId(look.theme).layout == Layout.Slices) Zone.Tabs else Zone.Row)
     var actionIndex by mutableIntStateOf(0)
     var detailsIndex by mutableIntStateOf(0)
+    var detailScroll by mutableIntStateOf(0)
+    var detailsExpanded by mutableStateOf(false)
     val menus = mutableStateListOf<Menu>()
     var form by mutableStateOf<TextForm?>(null)
     var toast by mutableStateOf<String?>(null)
@@ -178,7 +184,7 @@ class HomeController(
                 RowItem.Action("add_cloud", tr("Додати гру з ПК"), tr("Стрім через Moonlight з твого ПК (Sunshine / Apollo / GeForce Experience)"), Icons.Filled.Cloud),
         )
         val favs = visible.filter { it.favorite }.takeIf { it.isNotEmpty() }?.let { Tab("fav", tr("★ Улюблене"), items(it)) }
-        val collections = visible.flatMap { it.collections }.distinct().sortedBy { it.lowercase() }.map { name ->
+        val collections = allCollections().map { name ->
             Tab("col:$name", name, items(visible.filter { name in it.collections }))
         }
         val shown = (listOfNotNull(favs) + collections + systemTabs + android + cloud).filter { it.id !in look.hiddenTabs }
@@ -250,15 +256,17 @@ class HomeController(
 
     fun loadMetadata(game: Game) {
         val current = app.library.get(game.id) ?: game
-        if (current.metadata != null || current.metadataCheckedAt > 0 &&
-            System.currentTimeMillis() - current.metadataCheckedAt < 7 * 24 * 60 * 60 * 1000L ||
+        if (current.metadataLocked ||
+            (current.metadata != null && current.metadataLanguage == I18n.lang) ||
+            (current.metadataCheckedAt > 0 && current.metadataLanguage == I18n.lang &&
+                System.currentTimeMillis() - current.metadataCheckedAt < 7 * 24 * 60 * 60 * 1000L) ||
             !metadataLookups.add(game.id)
         ) return
         scope.launch {
             try {
-                val metadata = app.gameMetadata.lookup(current)
+                val metadata = app.gameMetadata.lookup(current, I18n.lang)
                 app.library.edit(game.id) {
-                    it.copy(metadata = metadata, metadataCheckedAt = System.currentTimeMillis())
+                    it.copy(metadata = metadata, metadataCheckedAt = System.currentTimeMillis(), metadataLanguage = I18n.lang)
                 }
             } finally {
                 metadataLookups.remove(game.id)
@@ -514,6 +522,7 @@ class HomeController(
         // заголовки відкритих меню вже перекладені старою мовою — відкриваємо налаштування заново
         menus.clear()
         openSettings()
+        currentGame?.let(::loadMetadata)
     }
 
     // звуки для пошуку
@@ -647,7 +656,10 @@ class HomeController(
             Btn.L2 -> setSel(sel - 6)
             Btn.R2 -> setSel(sel + 6)
             Btn.Up -> { zone = Zone.Tabs; move() }
-            Btn.Down -> if (currentGame != null) { zone = Zone.Actions; actionIndex = 0; move() }
+            Btn.Down -> if (currentGame != null) {
+                if (theme.id == "orbit") showGameDetails()
+                else { zone = Zone.Actions; actionIndex = 0; move() }
+            }
             Btn.A -> current?.let(::activate)
             Btn.B -> backInRow()
             else -> Unit
@@ -690,7 +702,7 @@ class HomeController(
             Btn.Left -> if (actionIndex > 0) { actionIndex--; move() }
             Btn.Right -> if (actionIndex < 2) { actionIndex++; move() }
             Btn.Up, Btn.B -> { zone = Zone.Row; move() }
-            Btn.Down -> if (theme.id == "orbit") { zone = Zone.Details; detailsIndex = 0; move() }
+            Btn.Down -> if (theme.id == "orbit") showGameDetails()
             Btn.A -> when (actionIndex) {
                 0 -> play(game)
                 1 -> toggleFavorite(game)
@@ -711,10 +723,29 @@ class HomeController(
                 detailsIndex = Math.floorMod(detailsIndex + 1, screenshots.size)
                 move()
             }
-            Btn.Up, Btn.B -> { zone = Zone.Actions; move() }
+            Btn.Up -> if (detailScroll > 0) detailScroll = (detailScroll - 180).coerceAtLeast(0) else closeGameDetails()
+            Btn.Down -> detailScroll += 180
+            Btn.B -> closeGameDetails()
             Btn.A -> currentGame?.let(::play)
             else -> Unit
         }
+    }
+
+    fun showGameDetails() {
+        val game = currentGame ?: return
+        detailsExpanded = true
+        detailScroll = 0
+        detailsIndex = 0
+        zone = Zone.Details
+        loadMetadata(game)
+        move()
+    }
+
+    fun closeGameDetails() {
+        detailsExpanded = false
+        detailScroll = 0
+        zone = Zone.Actions
+        move()
     }
 
     fun setSel(i: Int) {
@@ -867,6 +898,8 @@ class HomeController(
                 }
                 if (g.kind == GameKind.MOONLIGHT) add(MenuItem(tr("Змінити ПК / назву гри")) { openMoonlightForm(g) })
                 add(MenuItem(tr("Колекції"), g.collections.joinToString(", ").ifBlank { null }) { openCollectionsFor(g) })
+                add(MenuItem(tr("Перемістити в розділ")) { openMoveToSection(g) })
+                add(MenuItem(tr("Інформація про гру"), if (g.metadataLocked) tr("Змінено вручну") else null) { openGameMetadataEditor(g) })
                 if (g.playTime > 0) add(MenuItem(tr("Зіграно"), formatDuration(g.playTime)) {})
                 add(MenuItem(tr("Перейменувати")) { openRenameForm(g) })
                 add(MenuItem(tr("Обкладинка з галереї")) { pickArt(g, "cover") })
@@ -995,6 +1028,8 @@ class HomeController(
                 MenuItem(tr("Емулятори")) { openEmulatorDefaults() },
                 MenuItem(tr("Картинки"), if (prefs.steamGridKey.isBlank()) tr("без ключа SteamGridDB") else null) { openArtMenu() },
                 MenuItem(tr("Геймпад і запуск")) { openControllerMenu() },
+                MenuItem(tr("Налаштування Android")) { host.openAndroidSettings() },
+                MenuItem(tr("Файли")) { host.openFilePicker() },
                 MenuItem(tr("Версія"), BuildConfig.VERSION_NAME) {},
             )
         })
@@ -1091,6 +1126,7 @@ class HomeController(
 
     private fun openTabsMenu() = push(Menu(tr("Вкладки зверху")) {
         val ids = listOf("fav" to tr("★ Улюблене")) +
+            allCollections().map { "col:$it" to it } +
             Systems.all.filter { s -> games.any { it.system == s.id } }.map { it.id to it.name } +
             listOf(Systems.ANDROID to "Android", Systems.CLOUD to tr("Хмара (Moonlight)"))
         ids.map { (id, name) ->
@@ -1261,9 +1297,96 @@ class HomeController(
         }
     }
 
+    private fun openGameMetadataEditor(game: Game) {
+        val current = live(game.id) ?: game
+        val metadata = current.metadata
+        form = TextForm(
+            tr("Інформація про гру"),
+            tr("Зіставте гру за Steam App ID або заповніть поля вручну. Steam та Wikipedia — безкоштовні джерела."),
+            listOf(
+                FormField(tr("Steam App ID"), current.metadataAppId?.toString().orEmpty()),
+                FormField(tr("Опис"), metadata?.description.orEmpty()),
+                FormField(tr("Розробник"), metadata?.developer.orEmpty()),
+                FormField(tr("Жанри"), metadata?.genres?.joinToString(", ").orEmpty()),
+                FormField(tr("Дата виходу"), metadata?.releaseDate.orEmpty()),
+                FormField(tr("Скріншоти (URL через пробіл)"), metadata?.screenshots?.joinToString(" ").orEmpty()),
+            ),
+        ) { values ->
+            val appId = values[0].trim().takeIf { it.isNotEmpty() }?.toIntOrNull()
+            if (values[0].isNotBlank() && appId == null) {
+                showToast(tr("Steam App ID має бути числом"))
+                return@TextForm
+            }
+            val hasManualValues = values.drop(1).any { it.isNotBlank() }
+            val editedMetadata = if (hasManualValues) dev.orbit.launcher.data.GameMetadata(
+                description = values[1].trim(),
+                developer = values[2].trim(),
+                genres = values[3].split(',').map(String::trim).filter(String::isNotEmpty),
+                releaseDate = values[4].trim(),
+                screenshots = values[5].split(Regex("[,\\s]+")).filter { it.startsWith("https://") || it.startsWith("http://") },
+            ) else null
+            val updated = current.copy(
+                metadataAppId = appId,
+                metadata = editedMetadata,
+                metadataLocked = hasManualValues,
+                metadataCheckedAt = if (hasManualValues) System.currentTimeMillis() else 0,
+            )
+            form = null
+            scope.launch {
+                app.library.upsert(updated)
+                if (!hasManualValues && appId != null) {
+                    val found = app.gameMetadata.lookup(updated, I18n.lang)
+                    app.library.edit(game.id) {
+                        it.copy(metadata = found, metadataCheckedAt = System.currentTimeMillis(), metadataLanguage = I18n.lang)
+                    }
+                    if (found == null) showToast(tr("Метадані за цим ID не знайдено"))
+                } else {
+                    showToast(tr(if (hasManualValues) "Інформація збережена" else "Автоматичне зіставлення скинуто"))
+                }
+            }
+        }
+    }
+
     // ---------- Колекції ----------
 
-    private fun allCollections() = games.flatMap { it.collections }.distinct().sortedBy { it.lowercase() }
+    private fun allCollections(): List<String> {
+        val order = sectionNames
+        val names = (order + games.flatMap { it.collections }).distinct()
+        return names.sortedWith(compareBy({ order.indexOf(it).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE }, { it.lowercase() }))
+    }
+
+    private fun setSectionNames(names: List<String>) {
+        sectionNames = names.distinct().filter { it.isNotBlank() }
+        prefs.customSections = sectionNames
+    }
+
+    private fun rememberSection(name: String) {
+        if (name !in sectionNames) setSectionNames(sectionNames + name)
+    }
+
+    private fun openMoveToSection(g: Game) = push(Menu(tr("Перемістити в розділ")) {
+        buildList {
+            add(MenuItem(tr("Без розділу")) {
+                scope.launch { app.library.edit(g.id) { it.copy(collections = emptyList()) } }
+                menus.removeLastOrNull()
+            })
+            allCollections().forEach { name ->
+                add(MenuItem(name, if (name in g.collections) "✓" else null) {
+                    scope.launch { app.library.edit(g.id) { it.copy(collections = listOf(name)) } }
+                    menus.removeLastOrNull()
+                })
+            }
+            add(MenuItem(tr("+ Новий розділ…")) {
+                openTextEntry(tr("Назва розділу")) { name ->
+                    val section = name.trim()
+                    if (section.isNotEmpty()) {
+                        rememberSection(section)
+                        scope.launch { app.library.edit(g.id) { it.copy(collections = listOf(section)) } }
+                    }
+                }
+            })
+        }
+    })
 
     private fun openCollectionsFor(g: Game) = push(Menu(tr("Колекції")) {
         val cur = live(g.id)?.collections.orEmpty()
@@ -1271,13 +1394,17 @@ class HomeController(
             allCollections().forEach { name ->
                 val inside = name in cur
                 add(MenuItem(name, if (inside) "✓" else null) {
+                    rememberSection(name)
                     scope.launch { app.library.edit(g.id) { it.copy(collections = if (inside) it.collections - name else it.collections + name) } }
                 })
             }
             add(MenuItem(tr("+ Нова колекція…")) {
                 openTextEntry(tr("Назва колекції")) { name ->
                     val n = name.trim()
-                    if (n.isNotEmpty()) scope.launch { app.library.edit(g.id) { it.copy(collections = (it.collections + n).distinct()) } }
+                    if (n.isNotEmpty()) {
+                        rememberSection(n)
+                        scope.launch { app.library.edit(g.id) { it.copy(collections = (it.collections + n).distinct()) } }
+                    }
                     showToast(tr("Додано в «%s»", n))
                 }
             })
@@ -1286,28 +1413,60 @@ class HomeController(
 
     private fun openCollectionsManager() = push(Menu(tr("Колекції")) {
         val list = allCollections()
-        if (list.isEmpty()) listOf(MenuItem(tr("Поки немає — додай гру через Y → Колекції")) {})
-        else list.map { name ->
-            MenuItem(name, tr("Ігор: %s", games.count { name in it.collections })) {
-                push(Menu(name) {
-                    listOf(
-                        MenuItem(tr("Перейменувати")) {
-                            openTextEntry(tr("Назва колекції"), name) { nn ->
-                                val n = nn.trim()
-                                if (n.isNotEmpty()) scope.launch {
-                                    games.filter { name in it.collections }.forEach { g ->
-                                        app.library.edit(g.id) { it.copy(collections = it.collections.map { c -> if (c == name) n else c }.distinct()) }
+        buildList {
+            add(MenuItem(tr("+ Новий розділ…")) {
+                openTextEntry(tr("Назва розділу")) { value ->
+                    val name = value.trim()
+                    if (name.isNotEmpty() && name !in allCollections()) {
+                        setSectionNames(sectionNames + name)
+                    }
+                }
+            })
+            if (list.isEmpty()) add(MenuItem(tr("Поки немає — додай гру через Y → Колекції")) {})
+            list.forEachIndexed { index, name ->
+                add(MenuItem(name, tr("Ігор: %s", games.count { name in it.collections })) {
+                    push(Menu(name) {
+                        buildList {
+                            add(MenuItem(tr("Перейменувати")) {
+                                openTextEntry(tr("Назва розділу"), name) { value ->
+                                    val renamed = value.trim()
+                                    if (renamed.isNotEmpty() && renamed != name) {
+                                        setSectionNames(sectionNames.map { if (it == name) renamed else it })
+                                        scope.launch {
+                                            games.filter { name in it.collections }.forEach { game ->
+                                                app.library.edit(game.id) {
+                                                    it.copy(collections = it.collections.map { category -> if (category == name) renamed else category }.distinct())
+                                                }
+                                            }
+                                        }
                                     }
                                 }
-                            }
-                        },
-                        MenuItem(tr("Видалити колекцію"), tr("ігри лишаться")) {
-                            scope.launch {
-                                games.filter { name in it.collections }.forEach { g -> app.library.edit(g.id) { it.copy(collections = it.collections - name) } }
-                            }
-                            menus.removeLastOrNull()
-                        },
-                    )
+                            })
+                            if (index > 0) add(MenuItem(tr("Перемістити вище")) {
+                                val sections = allCollections().toMutableList()
+                                if (index > 0) {
+                                    java.util.Collections.swap(sections, index, index - 1)
+                                    setSectionNames(sections)
+                                }
+                            })
+                            if (index < list.lastIndex) add(MenuItem(tr("Перемістити нижче")) {
+                                val sections = allCollections().toMutableList()
+                                if (index < sections.lastIndex) {
+                                    java.util.Collections.swap(sections, index, index + 1)
+                                    setSectionNames(sections)
+                                }
+                            })
+                            add(MenuItem(tr("Видалити колекцію"), tr("ігри лишаться")) {
+                                setSectionNames(sectionNames - name)
+                                scope.launch {
+                                    games.filter { name in it.collections }.forEach { game ->
+                                        app.library.edit(game.id) { it.copy(collections = it.collections - name) }
+                                    }
+                                }
+                                menus.removeLastOrNull()
+                            })
+                        }
+                    })
                 })
             }
         }

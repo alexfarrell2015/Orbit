@@ -27,21 +27,22 @@ Orbit turns an Android phone with a controller into something that feels like a 
   - the Steam store (for Steam games);
   - SteamGridDB (with your free API key);
   - libretro-thumbnails, using fuzzy name matching.
-- **Steam-style game details** in the default Orbit theme: free Steam Store descriptions, screenshots, genres, developer and release date for exact title matches, plus Orbit playtime. Details are cached with the game library; no paid API key is needed.
+- **Steam-style game details** in the default Orbit theme: free Steam Store or Wikipedia/Wikidata metadata, screenshots where available, genres, developer, release date and Orbit playtime. Swipe up or press Down to expand; manually match by Steam App ID or edit metadata when needed. Details are cached with the game library.
 - **Store tab:**
   - 1,000+ free homebrew games from Homebrew Hub and Universal-DB;
   - your own catalog sources;
   - the **My PC** script for sharing games from your computer over Wi-Fi.
 - **Orbit PC** for the computer: tick your Steam, Heroic, Lutris and Hydra games, and they land in Sunshine and in Orbit's Cloud tab.
-- **Android games**, **Moonlight** streams that start directly in the game, and **Winlator / GameNative** PC games.
+- **Android games and apps**: add any installed launcher app, including browsers and utilities, alongside Moonlight games and **Winlator / GameNative** PC games.
 - **Delete games** you no longer want, straight from the game options.
 - **Your stats:**
   - play time with weekly statistics;
   - collections and favorites;
+  - custom sections that can be renamed, reordered and assigned any app or game;
   - sorting;
   - multi-disc games (automatic `.m3u`).
 - **Quick menu** on the Guide button: resume the game, brightness, volume, Wi-Fi, Bluetooth, battery of phone and controller.
-- **On-screen keyboard** built for controllers (EN/UK/RU layouts) and search by title, file name or acronym (`mhfu`).
+- **Orbit on-screen keyboard** built for touch, physical keyboards and controllers (EN/UA/RU layouts); search results stay alongside the keyboard without opening Android's keyboard.
 - **Polish:**
   - 6 boot intros to choose from (or random) and 4 app icons;
   - launch animations, with the PS5 camera transition enabled by default;

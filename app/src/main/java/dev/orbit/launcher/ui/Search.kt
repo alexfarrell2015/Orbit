@@ -251,9 +251,17 @@ fun SearchOverlay(c: HomeController, s: SearchState, accent: Color) {
             }
             Spacer(Modifier.height(12.dp))
 
-            Row(Modifier.fillMaxWidth().weight(1f)) {
+            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 // клавіатура
-                Column(Modifier.weight(1.15f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Column(
+                    Modifier.weight(0.88f).fillMaxHeight()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(on.copy(alpha = 0.035f))
+                        .border(1.dp, on.copy(alpha = 0.09f), RoundedCornerShape(18.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Text(tr("КЛАВІАТУРА ORBIT"), color = theme.dim, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     s.rows.forEachIndexed { r, keys ->
                         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             keys.forEachIndexed { k, key ->
@@ -274,9 +282,9 @@ fun SearchOverlay(c: HomeController, s: SearchState, accent: Color) {
                         color = theme.dim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Spacer(Modifier.width(18.dp))
                 // результати
-                Column(Modifier.weight(1f).fillMaxHeight()) {
+                Column(Modifier.weight(1.12f).fillMaxHeight()) {
+                    Text(tr("Результати"), color = theme.dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 6.dp))
                     val listState = rememberLazyListState()
                     LaunchedEffect(s.resultSel, s.inResults) {
                         if (s.inResults) listState.animateScrollToItem((s.resultSel - 2).coerceAtLeast(0))
@@ -336,6 +344,7 @@ private fun KeyCap(key: Key, lang: Int, focused: Boolean, accent: Color, on: Col
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(RoundedCornerShape(10.dp))
             .background(if (focused) accent else on.copy(alpha = 0.09f))
+            .border(if (focused) 1.dp else 0.dp, on.copy(alpha = if (focused) 0.7f else 0f), RoundedCornerShape(10.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

@@ -50,6 +50,12 @@ data class Game(
     val metadata: GameMetadata? = null,
     /** Last metadata lookup time, including a successful lookup with no match. */
     val metadataCheckedAt: Long = 0,
+    /** Optional user-selected Steam app ID used to match metadata for non-Steam games. */
+    val metadataAppId: Int? = null,
+    /** User-edited metadata is preserved instead of being replaced by automatic lookup. */
+    val metadataLocked: Boolean = false,
+    /** Language in which automatically fetched metadata was returned. */
+    val metadataLanguage: String = "",
     /** Колекції, до яких додана гра */
     val collections: List<String> = emptyList(),
     /** Багатодискова гра без .m3u: файли дисків (m3u створюється перед запуском) */

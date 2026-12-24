@@ -56,6 +56,7 @@ class MainActivity : ComponentActivity(), HomeController.Host {
         uri?.let { onImagePicked?.invoke(it) }
         onImagePicked = null
     }
+    private val filePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { }
 
     override fun pickImage(onPicked: (Uri) -> Unit) {
         onImagePicked = onPicked
@@ -175,6 +176,16 @@ class MainActivity : ComponentActivity(), HomeController.Host {
         runCatching { startActivity(specific) }.onFailure {
             startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
         }
+    }
+
+    override fun openAndroidSettings() {
+        runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+            .onFailure { controller.showToast(tr("Не вдалося відкрити налаштування Android")) }
+    }
+
+    override fun openFilePicker() {
+        runCatching { filePicker.launch(arrayOf("*/*")) }
+            .onFailure { controller.showToast(tr("Не вдалося відкрити вибір файлів")) }
     }
 
     override fun pickRomFolder() {

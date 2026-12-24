@@ -31,28 +31,14 @@ class GameMetadataFetcher {
         .build()
     private val json = Json { ignoreUnknownKeys = true }
 
-    suspend fun lookup(game: Game): GameMetadata? = withContext(Dispatchers.IO) {
+    suspend fun lookup(game: Game, language: String = "en"): GameMetadata? = withContext(Dispatchers.IO) {
         try {
-            val appId = appId(game) ?: searchSteam(game.title) ?: return@withContext null
-            val response = get("https://store.steampowered.com/api/appdetails?appids=$appId&cc=us&l=en")
-            val entry = json.parseToJsonElement(response).jsonObject[appId.toString()]?.jsonObject
-                ?: return@withContext null
-            if (entry["success"]?.jsonPrimitive?.contentOrNull != "true") return@withContext null
-            val data = entry["data"]?.jsonObject ?: return@withContext null
-            GameMetadata(
-                description = cleanHtml(
-                    data["short_description"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-                        ?: data["detailed_description"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-                ).take(MAX_DESCRIPTION_CHARS),
-                screenshots = data["screenshots"]?.jsonArray.orEmpty().mapNotNull { item ->
-                    val shot = item.jsonObject
-                    shot["path_thumbnail"]?.jsonPrimitive?.contentOrNull
-                        ?: shot["path_full"]?.jsonPrimitive?.contentOrNull
-                }.distinct().take(MAX_SCREENSHOTS),
-                genres = data["genres"]?.jsonArray.strings("description").take(MAX_GENRES),
-                developer = data["developers"]?.jsonArray.strings().take(MAX_DEVELOPERS).joinToString(", "),
-                releaseDate = data["release_date"]?.jsonObject?.get("date")?.jsonPrimitive?.contentOrNull.orEmpty(),
-            )
+            val title = GameIdentity.canonicalTitle(game.title, game.packageName)
+            val steamId = appId(game) ?: sourceOrNull("Steam search") { searchSteam(title) }
+            val steam = steamId?.let { id -> sourceOrNull("Steam metadata") { steamMetadata(id, language) } }
+            val wikipedia = sourceOrNull("Wikipedia metadata") { wikipediaMetadata(title, language) }
+            val englishWikipedia = if (language != "en") sourceOrNull("English Wikipedia fallback") { wikipediaMetadata(title, "en") } else null
+            steam?.takeIf { it.description.isNotBlank() || it.screenshots.isNotEmpty() } ?: wikipedia ?: englishWikipedia
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -62,9 +48,31 @@ class GameMetadataFetcher {
     }
 
     private fun appId(game: Game): Int? {
+        game.metadataAppId?.let { return it }
         game.steamAppId?.let { return it }
         val path = game.path?.takeIf { it.endsWith(".steam", ignoreCase = true) } ?: return null
         return runCatching { File(path).readText().trim().toInt() }.getOrNull()
+    }
+
+    private fun steamMetadata(appId: Int, language: String): GameMetadata? {
+        val response = get("https://store.steampowered.com/api/appdetails?appids=$appId&cc=${if (language == "ru") "ru" else "us"}&l=${if (language == "ru") "ru" else "en"}")
+        val entry = json.parseToJsonElement(response).jsonObject[appId.toString()]?.jsonObject ?: return null
+        if (entry["success"]?.jsonPrimitive?.contentOrNull != "true") return null
+        val data = entry["data"]?.jsonObject ?: return null
+        return GameMetadata(
+            description = cleanHtml(
+                data["short_description"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                    ?: data["detailed_description"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            ).take(MAX_DESCRIPTION_CHARS),
+            screenshots = data["screenshots"]?.jsonArray.orEmpty().mapNotNull { item ->
+                val shot = item.jsonObject
+                shot["path_thumbnail"]?.jsonPrimitive?.contentOrNull
+                    ?: shot["path_full"]?.jsonPrimitive?.contentOrNull
+            }.distinct().take(MAX_SCREENSHOTS),
+            genres = data["genres"]?.jsonArray.strings("description").take(MAX_GENRES),
+            developer = data["developers"]?.jsonArray.strings().take(MAX_DEVELOPERS).joinToString(", "),
+            releaseDate = data["release_date"]?.jsonObject?.get("date")?.jsonPrimitive?.contentOrNull.orEmpty(),
+        )
     }
 
     private fun searchSteam(title: String): Int? {
@@ -80,11 +88,76 @@ class GameMetadataFetcher {
         }.firstOrNull()
     }
 
+    private fun wikipediaMetadata(title: String, language: String): GameMetadata? {
+        val term = URLEncoder.encode(title, StandardCharsets.UTF_8.name())
+        val body = json.parseToJsonElement(
+            get("https://${if (language == "ru") "ru" else "en"}.wikipedia.org/w/api.php?action=query&titles=$term&prop=extracts%7Cpageprops&exintro=1&explaintext=1&format=json"),
+        ).jsonObject
+        val page = body["query"]?.jsonObject?.get("pages")?.jsonObject?.values?.firstOrNull()?.jsonObject
+            ?: return null
+        val description = cleanHtml(page["extract"]?.jsonPrimitive?.contentOrNull.orEmpty()).take(MAX_DESCRIPTION_CHARS)
+        val entityId = page["pageprops"]?.jsonObject?.get("wikibase_item")?.jsonPrimitive?.contentOrNull
+        val properties = entityId?.let { wikidataProperties(it, language) }
+        if (description.isBlank() && properties == null) return null
+        return GameMetadata(
+            description = description,
+            genres = properties?.genres.orEmpty().take(MAX_GENRES),
+            developer = properties?.developers.orEmpty().take(MAX_DEVELOPERS).joinToString(", "),
+            releaseDate = properties?.releaseDate.orEmpty(),
+        )
+    }
+
+    private data class WikidataProperties(
+        val genres: List<String>,
+        val developers: List<String>,
+        val releaseDate: String,
+    )
+
+    private fun wikidataProperties(entityId: String, language: String): WikidataProperties? {
+        val entity = json.parseToJsonElement(
+            get("https://www.wikidata.org/wiki/Special:EntityData/$entityId.json"),
+        ).jsonObject["entities"]?.jsonObject?.get(entityId)?.jsonObject ?: return null
+        val claims = entity["claims"]?.jsonObject ?: return null
+        fun ids(property: String): List<String> = claims[property]?.jsonArray.orEmpty().mapNotNull { claim ->
+            claim.jsonObject["mainsnak"]?.jsonObject?.get("datavalue")?.jsonObject
+                ?.get("value")?.jsonObject?.get("id")?.jsonPrimitive?.contentOrNull
+        }
+        fun labels(property: String): List<String> {
+            val wanted = ids(property).distinct().take(4)
+            if (wanted.isEmpty()) return emptyList()
+            val result = json.parseToJsonElement(
+                get("https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${wanted.joinToString("%7C")}&props=labels&languages=$language%7Cen&format=json"),
+            ).jsonObject["entities"]?.jsonObject ?: return emptyList()
+            return wanted.mapNotNull { id ->
+                val labels = result[id]?.jsonObject?.get("labels")?.jsonObject ?: return@mapNotNull null
+                (labels[language] ?: labels["en"])?.jsonObject
+                    ?.get("value")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            }
+        }
+        val release = claims["P577"]?.jsonArray?.firstOrNull()?.jsonObject
+            ?.get("mainsnak")?.jsonObject?.get("datavalue")?.jsonObject?.get("value")
+            ?.jsonObject?.get("time")?.jsonPrimitive?.contentOrNull
+            ?.removePrefix("+")?.take(10).orEmpty()
+        return WikidataProperties(labels("P136"), labels("P178"), release)
+    }
+
     private fun get(url: String): String {
-        val request = Request.Builder().url(url).header("Accept", "application/json").build()
+        val request = Request.Builder().url(url)
+            .header("Accept", "application/json")
+            .header("User-Agent", "OrbitLauncher/0.8 (Android game metadata)")
+            .build()
         http.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("Steam returned HTTP ${response.code}")
             return response.body?.string() ?: error("Steam returned an empty response")
+        }
+
+        private inline fun <T> sourceOrNull(source: String, block: () -> T?): T? = try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "$source lookup failed", e)
+            null
         }
     }
 

@@ -71,6 +71,10 @@ class Prefs(context: Context) {
     var uiLang by str("ui_lang", "")
     /** Розкладка екранної клавіатури пошуку: 0 EN, 1 УКР, 2 РУС */
     var searchLang by int("search_lang", 0)
+    /** Persistent user-defined game sections, ordered as displayed in the navigation bar. */
+    var customSections: List<String>
+        get() = sp.getString("custom_sections", "").orEmpty().split('\n').filter { it.isNotBlank() }
+        set(value) = sp.edit { putString("custom_sections", value.distinct().filter { it.isNotBlank() }.joinToString("\n")) }
     /** Анімація запуску самого лаунчера */
     var bootIntro by bool("boot_intro", true)
     /** orbit | slices | pulse | cartridge | warp | crt | random */
