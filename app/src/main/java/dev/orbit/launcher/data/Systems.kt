@@ -34,6 +34,8 @@ data class Emulator(
     /** Чи вміє цей профіль відкривати файл з таким розширенням (важливо для PC: .desktop vs .steam) */
     fun accepts(ext: String): Boolean = when {
         isCustom -> true
+        label == "Peanuts Native" -> ext == "nup" || ext == "nutshell"
+        ext == "nup" || ext == "nutshell" -> false
         ext == "steam" -> label.startsWith("GameNative Steam") || label.startsWith("GameHub")
         ext == "epic" -> label.startsWith("GameNative Epic") || label.startsWith("WinNative")
         ext == "gog" -> label.startsWith("GameNative GOG")
@@ -97,7 +99,10 @@ object Systems {
         sys("psvita", "PlayStation Vita", "Vita", 0xFF1E40AF, exts("psvita"), "Sony - PlayStation Vita"),
         sys("gc", "Nintendo GameCube", "GC", 0xFF6D28D9, exts("rvz", "iso", "gcm", "gcz", "ciso", "wia", "dol", "elf", "m3u"), "Nintendo - GameCube", listOf("gc", "gamecube")),
         sys("wii", "Nintendo Wii", "Wii", 0xFF0EA5E9, exts("rvz", "wbfs", "iso", "wia", "gcz", "ciso", "wad", "dol", "elf"), "Nintendo - Wii"),
-        sys("switch", "Nintendo Switch", "Switch", 0xFFE60012, exts("nsp", "xci", "nca", "nro", "nso")),
+        sys(
+            "switch", "Nintendo Switch", "Switch", 0xFFE60012,
+            exts("nsp", "xci", "nca", "nro", "nso", "nup", "nutshell"),
+        ),
         sys(
             "windows", "PC (Winlator / GameNative)", "PC", 0xFF0078D4,
             exts("desktop", "steam", "epic", "gog", "amazon", "pcgame"),

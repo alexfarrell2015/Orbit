@@ -27,6 +27,7 @@ Orbit turns an Android phone with a controller into something that feels like a 
   - the Steam store (for Steam games);
   - SteamGridDB (with your free API key);
   - libretro-thumbnails, using fuzzy name matching.
+- **Steam-style game details** in the default Orbit theme: free Steam Store descriptions, screenshots, genres, developer and release date for exact title matches, plus Orbit playtime. Details are cached with the game library; no paid API key is needed.
 - **Store tab:**
   - 1,000+ free homebrew games from Homebrew Hub and Universal-DB;
   - your own catalog sources;
@@ -43,7 +44,7 @@ Orbit turns an Android phone with a controller into something that feels like a 
 - **On-screen keyboard** built for controllers (EN/UK/RU layouts) and search by title, file name or acronym (`mhfu`).
 - **Polish:**
   - 6 boot intros to choose from (or random) and 4 app icons;
-  - launch animations;
+  - launch animations, with the PS5 camera transition enabled by default;
   - soft synthesized UI sounds;
   - optional ambient background music;
   - accent color taken from the cover art.
@@ -70,7 +71,7 @@ Put games into `/storage/emulated/0/ROMs/<system>/`. Folder names match ES-DE:
 | `psp` | PSP | PPSSPP (incl. Gold) |
 | `psvita` | PS Vita | Vita3K (`Name.psvita` containing the title ID) |
 | `gc` `wii` | GameCube / Wii | Dolphin |
-| `switch` | Switch | Eden, Kenji-NX |
+| `switch` | Switch | Eden, Kenji-NX, Peanuts Native (`.nup` / `.nutshell`) |
 | `windows` | PC | Winlator Cmod (`.desktop`), GameNative (`.steam` / `.epic` / `.gog` / `.amazon`) |
 
 - **Emulator access to your games.** The first time you launch a game, Orbit asks for access to your `ROMs` folder (tap *Use this folder* → *Allow*). After that, Orbit gives each emulator temporary access to the game on every launch, so you don't need to set up folders inside the emulators.
@@ -86,6 +87,9 @@ For each game, export it once and it shows up in the **PC** tab. Nothing is adde
   2. Then, on each game shortcut, use *Export for Frontend*.
 - **GameNative:** game → ⋮ → *Export for frontend* → save into `ROMs/windows`.
 - **WinNative:** shortcuts in `/sdcard/WinNative/Shortcuts` are picked up automatically.
+- **GameHub:** exported `.steam` files use GameHub's `gamehub.lite.LAUNCH_GAME` action and `steamAppId` / `localGameId` extras.
+
+Peanuts Native `.nup` and `.nutshell` files launch through its documented frontend alias. Machlator does not export its game activity or a game-launch intent, so Orbit opens its library through the normal Android app entry; if Machlator publishes Android shortcuts, Orbit can use those through the standard pinned-shortcut flow rather than calling an unsupported private component.
 
 ### Moonlight (stream from your PC)
 

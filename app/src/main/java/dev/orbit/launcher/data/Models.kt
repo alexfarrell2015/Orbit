@@ -46,12 +46,25 @@ data class Game(
     val playCount: Int = 0,
     /** Сумарний час у грі, мс */
     val playTime: Long = 0,
+    /** Cached metadata from free storefront sources, when an exact game match is available. */
+    val metadata: GameMetadata? = null,
+    /** Last metadata lookup time, including a successful lookup with no match. */
+    val metadataCheckedAt: Long = 0,
     /** Колекції, до яких додана гра */
     val collections: List<String> = emptyList(),
     /** Багатодискова гра без .m3u: файли дисків (m3u створюється перед запуском) */
     val discs: List<String>? = null,
     /** Індекс емулятора в SystemDef.emulators; null = за замовчуванням для системи */
     val emulator: Int? = null,
+)
+
+@Serializable
+data class GameMetadata(
+    val description: String = "",
+    val screenshots: List<String> = emptyList(),
+    val genres: List<String> = emptyList(),
+    val developer: String = "",
+    val releaseDate: String = "",
 )
 
 @Serializable

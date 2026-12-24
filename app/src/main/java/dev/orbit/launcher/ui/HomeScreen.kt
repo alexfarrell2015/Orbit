@@ -92,6 +92,7 @@ import dev.orbit.launcher.data.Game
 import dev.orbit.launcher.data.GameKind
 import dev.orbit.launcher.data.Look
 import dev.orbit.launcher.data.Systems
+import dev.orbit.launcher.input.Btn
 import kotlinx.coroutines.delay
 import java.io.File
 import java.text.SimpleDateFormat
@@ -110,6 +111,12 @@ fun HomeScreen(c: HomeController) {
     val tab = c.tab
     val item = c.current
     val game = (item as? RowItem.GameItem)?.game
+    LaunchedEffect(game?.id, theme.id) {
+        if (theme.id == "orbit" && game != null) {
+            delay(350)
+            c.loadMetadata(game)
+        }
+    }
     val systemId = game?.system ?: (item as? RowItem.Action)?.system ?: tab.id
     // колір з обкладинки (за бажанням) — інакше колір теми / системи
     val coverColor = if (look.coverAccent) rememberCoverColor(game?.cover) else null
@@ -529,7 +536,13 @@ fun artRequest(path: String, artVersion: Int): ImageRequest {
 // ---------------------------------------------------------------- інформація про гру
 
 @Composable
-fun GameInfo(c: HomeController, item: RowItem?, centered: Boolean = false, showButtons: Boolean = true) {
+fun GameInfo(
+    c: HomeController,
+    item: RowItem?,
+    centered: Boolean = false,
+    showButtons: Boolean = true,
+    showDetails: Boolean = false,
+) {
     val theme = LocalTheme.current
     val game = (item as? RowItem.GameItem)?.game
     val align = if (centered) Alignment.CenterHorizontally else Alignment.Start
@@ -566,6 +579,7 @@ fun GameInfo(c: HomeController, item: RowItem?, centered: Boolean = false, showB
                         RoundButton(Icons.Filled.MoreHoriz, inActions && c.actionIndex == 2) { c.openOptions(game) }
                     }
                 }
+                if (showDetails) GameDetailsPanel(c, game, centered)
             }
             item is RowItem.Action -> {
                 Text(item.title, color = theme.text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
@@ -576,6 +590,86 @@ fun GameInfo(c: HomeController, item: RowItem?, centered: Boolean = false, showB
                     PlayButton(focused = false, label = tr("Відкрити"), icon = null) { c.activateCurrent() }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun GameDetailsPanel(c: HomeController, game: Game, centered: Boolean) {
+    val theme = LocalTheme.current
+    val metadata = game.metadata
+    val alignment = if (centered) TextAlign.Center else TextAlign.Start
+    Spacer(Modifier.height(10.dp))
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .background(theme.panel.copy(alpha = 0.72f))
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
+    ) {
+        Text(
+            metadata?.description?.takeIf { it.isNotBlank() }
+                ?: if (game.metadataCheckedAt == 0L) tr("Завантаження інформації про гру…")
+                else tr("Додаткова інформація недоступна"),
+            color = theme.text.copy(alpha = 0.9f),
+            fontSize = 13.sp,
+            lineHeight = 17.sp,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = alignment,
+        )
+        if (metadata != null) {
+            val facts = listOfNotNull(
+                metadata.developer.takeIf(String::isNotBlank)?.let { tr("Розробник: %s", it) },
+                metadata.genres.takeIf { it.isNotEmpty() }?.joinToString(", ")?.let { tr("Жанри: %s", it) },
+                metadata.releaseDate.takeIf(String::isNotBlank)?.let { tr("Дата виходу: %s", it) },
+                game.playTime.takeIf { it > 0 }?.let { tr("Зіграно: %s", formatDuration(it)) },
+            )
+            if (facts.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    facts.joinToString("  ·  "),
+                    color = theme.dim,
+                    fontSize = 11.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = alignment,
+                )
+            }
+            if (metadata.screenshots.isNotEmpty()) {
+                Spacer(Modifier.height(7.dp))
+                val screenshotsState = rememberLazyListState()
+                LaunchedEffect(c.detailsIndex, metadata.screenshots.size, c.zone) {
+                    if (c.zone == Zone.Details) screenshotsState.animateScrollToItem(c.detailsIndex)
+                }
+                LazyRow(state = screenshotsState, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    itemsIndexed(metadata.screenshots, key = { index, url -> "$index:$url" }) { index, url ->
+                        val context = LocalContext.current
+                        val imageRequest = remember(url) {
+                            ImageRequest.Builder(context)
+                                .data(url)
+                                .memoryCacheKey(url)
+                                .diskCacheKey(url)
+                                .crossfade(false)
+                                .build()
+                        }
+                        AsyncImage(
+                            model = imageRequest,
+                            contentDescription = tr("Знімок екрана гри"),
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(width = 128.dp, height = 68.dp)
+                                .clip(RoundedCornerShape(7.dp))
+                                .border(
+                                    if (c.zone == Zone.Details && index == c.detailsIndex) 2.dp else 0.dp,
+                                    if (c.zone == Zone.Details && index == c.detailsIndex) theme.text else Color.Transparent,
+                                    RoundedCornerShape(7.dp),
+                                ),
+                        )
+                    }
+                }
+            }
+        } else if (game.playTime > 0) {
+            Spacer(Modifier.height(4.dp))
+            Text(tr("Зіграно: %s", formatDuration(game.playTime)), color = theme.dim, fontSize = 11.sp)
         }
     }
 }
@@ -665,6 +759,14 @@ fun HintBar(c: HomeController, modifier: Modifier = Modifier) {
         if (c.currentGame != null) {
             Hint("Y", Color(0xFFF5C518), tr("Опції")) { c.optionsCurrent() }
             Hint("X", Color(0xFF4D9BFF), tr("Улюблене")) { c.toggleFavoriteCurrent() }
+        }
+        if (c.zone == Zone.Actions && c.theme.id == "orbit") {
+            Hint("↓", null, tr("Деталі")) { c.onButton(Btn.Down) }
+        }
+        if (c.zone == Zone.Details) {
+            Hint("◀", null, "") { c.onButton(Btn.Left) }
+            Hint("▶", null, tr("Знімки")) { c.onButton(Btn.Right) }
+            Hint("B", null, tr("Назад")) { c.onButton(Btn.B) }
         }
         Hint("LB", null, "") { c.switchTab(-1) }
         Hint("RB", null, tr("Вкладки")) { c.switchTab(1) }

@@ -19,7 +19,7 @@ import kotlin.math.sin
 class Sounds(context: Context) {
     private val audio = context.getSystemService(AudioManager::class.java)
 
-    enum class S { Move, Tab, Select, Back, Boot }
+    enum class S { Move, Tab, Select, Back, Boot, Launch }
 
     /** Нота: частота, початок і тривалість (с), гучність, атака (с) */
     private data class Note(val f: Double, val start: Double, val len: Double, val amp: Double, val attack: Double = 0.006)
@@ -47,6 +47,15 @@ class Sounds(context: Context) {
                 Note(783.99, 0.65, 1.2, 0.45, 0.08), Note(1174.66, 0.9, 1.0, 0.25, 0.06),
             ),
             volume = 0.07, decay = 0.55,
+        ),
+        S.Launch to synth(
+            listOf(
+                Note(392.00, 0.00, 0.32, 0.65, 0.025),
+                Note(523.25, 0.08, 0.42, 0.75, 0.025),
+                Note(783.99, 0.18, 0.55, 0.65, 0.035),
+                Note(1046.50, 0.30, 0.62, 0.35, 0.045),
+            ),
+            volume = 0.07, decay = 0.5,
         ),
     )
 

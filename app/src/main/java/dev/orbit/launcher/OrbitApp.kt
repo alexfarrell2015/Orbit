@@ -3,6 +3,7 @@ package dev.orbit.launcher
 import android.app.Application
 import dev.orbit.launcher.art.ArtFetcher
 import dev.orbit.launcher.data.Library
+import dev.orbit.launcher.data.GameMetadataFetcher
 import dev.orbit.launcher.data.Prefs
 import dev.orbit.launcher.launch.GameLauncher
 
@@ -11,6 +12,7 @@ class OrbitApp : Application() {
     lateinit var library: Library
     lateinit var launcher: GameLauncher
     lateinit var art: ArtFetcher
+    lateinit var gameMetadata: GameMetadataFetcher
     lateinit var store: dev.orbit.launcher.store.Store
 
     override fun onCreate() {
@@ -19,6 +21,7 @@ class OrbitApp : Application() {
         library = Library(this, prefs)
         launcher = GameLauncher(this, prefs)
         art = ArtFetcher(this, prefs, library)
+        gameMetadata = GameMetadataFetcher()
         store = dev.orbit.launcher.store.Store(this, prefs)
     }
 }

@@ -57,7 +57,7 @@ sealed class RowItem {
 
 data class Tab(val id: String, val label: String, val items: List<RowItem>)
 
-enum class Zone { Tabs, Row, Actions }
+enum class Zone { Tabs, Row, Actions, Details }
 
 class MenuItem(
     val label: String,
@@ -123,6 +123,7 @@ class HomeController(
     private val selByTab = mutableStateMapOf<String, Int>()
     var zone by mutableStateOf(if (Themes.byId(look.theme).layout == Layout.Slices) Zone.Tabs else Zone.Row)
     var actionIndex by mutableIntStateOf(0)
+    var detailsIndex by mutableIntStateOf(0)
     val menus = mutableStateListOf<Menu>()
     var form by mutableStateOf<TextForm?>(null)
     var toast by mutableStateOf<String?>(null)
@@ -139,6 +140,7 @@ class HomeController(
     var gridColumns by mutableIntStateOf(6)
     private var lastScan = 0L
     private var toastJob: Job? = null
+    private val metadataLookups = mutableSetOf<String>()
 
     val artProgress = app.art.progress
 
@@ -243,6 +245,24 @@ class HomeController(
         launching = null
         if ((hasFiles && !had) || System.currentTimeMillis() - lastScan > 5 * 60_000) {
             scope.launch { rescan(quiet = true) }
+        }
+    }
+
+    fun loadMetadata(game: Game) {
+        val current = app.library.get(game.id) ?: game
+        if (current.metadata != null || current.metadataCheckedAt > 0 &&
+            System.currentTimeMillis() - current.metadataCheckedAt < 7 * 24 * 60 * 60 * 1000L ||
+            !metadataLookups.add(game.id)
+        ) return
+        scope.launch {
+            try {
+                val metadata = app.gameMetadata.lookup(current)
+                app.library.edit(game.id) {
+                    it.copy(metadata = metadata, metadataCheckedAt = System.currentTimeMillis())
+                }
+            } finally {
+                metadataLookups.remove(game.id)
+            }
         }
     }
 
@@ -536,6 +556,7 @@ class HomeController(
                 Zone.Tabs -> handleTabs(b)
                 Zone.Row -> handleRow(b)
                 Zone.Actions -> handleActions(b)
+                Zone.Details -> handleDetails(b)
             }
             Layout.Xmb, Layout.List, Layout.Blades -> handleVertical(b)
             Layout.Grid, Layout.Channels -> if (zone == Zone.Tabs) handleTabs(b) else handleGrid(b)
@@ -594,6 +615,7 @@ class HomeController(
         val next = (tabIndex + delta).coerceIn(0, tabs.lastIndex)
         if (next != tabIndex) {
             tabIndex = next
+            if (zone == Zone.Details) zone = Zone.Row
             sounds.play(Sounds.S.Tab); host.haptic()
         }
     }
@@ -668,11 +690,29 @@ class HomeController(
             Btn.Left -> if (actionIndex > 0) { actionIndex--; move() }
             Btn.Right -> if (actionIndex < 2) { actionIndex++; move() }
             Btn.Up, Btn.B -> { zone = Zone.Row; move() }
+            Btn.Down -> if (theme.id == "orbit") { zone = Zone.Details; detailsIndex = 0; move() }
             Btn.A -> when (actionIndex) {
                 0 -> play(game)
                 1 -> toggleFavorite(game)
                 else -> openOptions(game)
             }
+            else -> Unit
+        }
+    }
+
+    private fun handleDetails(b: Btn) {
+        val screenshots = currentGame?.metadata?.screenshots.orEmpty()
+        when (b) {
+            Btn.Left -> if (screenshots.isNotEmpty()) {
+                detailsIndex = Math.floorMod(detailsIndex - 1, screenshots.size)
+                move()
+            }
+            Btn.Right -> if (screenshots.isNotEmpty()) {
+                detailsIndex = Math.floorMod(detailsIndex + 1, screenshots.size)
+                move()
+            }
+            Btn.Up, Btn.B -> { zone = Zone.Actions; move() }
+            Btn.A -> currentGame?.let(::play)
             else -> Unit
         }
     }
@@ -742,7 +782,7 @@ class HomeController(
             }
             return
         }
-        sounds.play(Sounds.S.Select)
+        sounds.play(Sounds.S.Launch)
         launching = game
     }
 

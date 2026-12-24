@@ -173,6 +173,15 @@ internal object EsdeEmulators {
             ra("MesenCE", "mesen2"),
         ),
         "switch" to listOf(
+            Emulator(
+                "Peanuts Native",
+                listOf(
+                    "dev.nxnative.android.peanuts/dev.peanuts.launch.LaunchActivity",
+                    "dev.nxnative.android/dev.peanuts.launch.LaunchActivity",
+                ),
+                action = "android.intent.action.MAIN",
+                extras = listOf(Extra("game", "{ROM}")),
+            ),
             Emulator("Eden", listOf("dev.eden.eden_emulator/org.yuzu.yuzu_emu.activities.EmulationActivity", "dev.legacy.eden_emulator/org.yuzu.yuzu_emu.activities.EmulationActivity", "com.miHoYo.Yuanshen/org.yuzu.yuzu_emu.activities.EmulationActivity"), action = "android.nfc.action.TECH_DISCOVERED", data = DataMode.PROVIDER),
             Emulator("Eden Nightly", listOf("dev.eden.eden_emulator.nightly/org.yuzu.yuzu_emu.activities.EmulationActivity", "dev.legacy.eden_emulator.nightly/org.yuzu.yuzu_emu.activities.EmulationActivity", "com.miHoYo.Yuanshen.nightly/org.yuzu.yuzu_emu.activities.EmulationActivity"), action = "android.nfc.action.TECH_DISCOVERED", data = DataMode.PROVIDER),
             Emulator("Kenji-NX", listOf("org.kenjinx.android/.MainActivity"), action = "org.kenjinx.android.LAUNCH_GAME", extras = listOf(Extra("bootPath", "{SAF}", ExtraType.STRING))),
