@@ -1355,13 +1355,13 @@ class HomeController(
         return names.sortedWith(compareBy({ order.indexOf(it).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE }, { it.lowercase() }))
     }
 
-    private fun setSectionNames(names: List<String>) {
+    private fun persistSectionNames(names: List<String>) {
         sectionNames = names.distinct().filter { it.isNotBlank() }
         prefs.customSections = sectionNames
     }
 
     private fun rememberSection(name: String) {
-        if (name !in sectionNames) setSectionNames(sectionNames + name)
+        if (name !in sectionNames) persistSectionNames(sectionNames + name)
     }
 
     private fun openMoveToSection(g: Game) = push(Menu(tr("Перемістити в розділ")) {
@@ -1418,7 +1418,7 @@ class HomeController(
                 openTextEntry(tr("Назва розділу")) { value ->
                     val name = value.trim()
                     if (name.isNotEmpty() && name !in allCollections()) {
-                        setSectionNames(sectionNames + name)
+                        persistSectionNames(sectionNames + name)
                     }
                 }
             })
@@ -1431,7 +1431,7 @@ class HomeController(
                                 openTextEntry(tr("Назва розділу"), name) { value ->
                                     val renamed = value.trim()
                                     if (renamed.isNotEmpty() && renamed != name) {
-                                        setSectionNames(sectionNames.map { if (it == name) renamed else it })
+                                        persistSectionNames(sectionNames.map { if (it == name) renamed else it })
                                         scope.launch {
                                             games.filter { name in it.collections }.forEach { game ->
                                                 app.library.edit(game.id) {
@@ -1446,18 +1446,18 @@ class HomeController(
                                 val sections = allCollections().toMutableList()
                                 if (index > 0) {
                                     java.util.Collections.swap(sections, index, index - 1)
-                                    setSectionNames(sections)
+                                    persistSectionNames(sections)
                                 }
                             })
                             if (index < list.lastIndex) add(MenuItem(tr("Перемістити нижче")) {
                                 val sections = allCollections().toMutableList()
                                 if (index < sections.lastIndex) {
                                     java.util.Collections.swap(sections, index, index + 1)
-                                    setSectionNames(sections)
+                                    persistSectionNames(sections)
                                 }
                             })
                             add(MenuItem(tr("Видалити колекцію"), tr("ігри лишаться")) {
-                                setSectionNames(sectionNames - name)
+                                persistSectionNames(sectionNames - name)
                                 scope.launch {
                                     games.filter { name in it.collections }.forEach { game ->
                                         app.library.edit(game.id) { it.copy(collections = it.collections - name) }
