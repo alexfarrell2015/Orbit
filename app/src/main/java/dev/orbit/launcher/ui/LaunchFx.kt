@@ -33,6 +33,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.util.Log
 import coil.compose.AsyncImage
 import dev.orbit.launcher.data.Game
 import kotlinx.coroutines.coroutineScope
@@ -41,6 +42,19 @@ import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
+
+enum class LaunchPhase { InterfaceFade, FullscreenArtwork, ConsoleSound, Dispatch }
+
+fun launchPhaseFor(animation: String): List<LaunchPhase> = when (animation) {
+    "ps5" -> listOf(
+        LaunchPhase.InterfaceFade,
+        LaunchPhase.FullscreenArtwork,
+        LaunchPhase.ConsoleSound,
+        LaunchPhase.Dispatch,
+    )
+    "none" -> listOf(LaunchPhase.Dispatch)
+    else -> listOf(LaunchPhase.InterfaceFade, LaunchPhase.Dispatch)
+}
 
 /** Анімація між натисканням «Грати» і стартом емулятора */
 @Composable
@@ -156,15 +170,24 @@ private fun PortalLaunch(c: HomeController, game: Game, accent: Color) {
 @Composable
 private fun CameraLaunch(c: HomeController, game: Game) {
     val zoom = remember { Animatable(1f) }
-    val fade = remember { Animatable(0f) }
+    val interfaceFade = remember { Animatable(0f) }
+    val blackout = remember { Animatable(0f) }
     val logo = remember { Animatable(0f) }
     LaunchedEffect(game.id) {
+        Log.i("OrbitLaunch", "PS5 phase=interface_fade game=${game.id}")
+        interfaceFade.animateTo(1f, tween(260, easing = FastOutSlowInEasing))
+
+        Log.i("OrbitLaunch", "PS5 phase=fullscreen_artwork game=${game.id}")
         coroutineScope {
-            launch { zoom.animateTo(1.25f, tween(1300, easing = FastOutSlowInEasing)) }
-            launch { logo.animateTo(1f, tween(500)) }
-            delay(850)
-            fade.animateTo(1f, tween(450))
+            launch { interfaceFade.animateTo(0f, tween(520, easing = FastOutSlowInEasing)) }
+            launch { zoom.animateTo(1.18f, tween(1500, easing = FastOutSlowInEasing)) }
+            launch { logo.animateTo(1f, tween(620)) }
         }
+        c.sounds.play(Sounds.S.Launch)
+        Log.i("OrbitLaunch", "PS5 phase=console_sound game=${game.id}")
+        delay(950)
+        blackout.animateTo(1f, tween(280))
+        Log.i("OrbitLaunch", "PS5 phase=dispatch game=${game.id}")
         c.doLaunch(game)
     }
     val theme = LocalTheme.current
@@ -189,6 +212,7 @@ private fun CameraLaunch(c: HomeController, game: Game) {
             Spacer(Modifier.height(16.dp))
             Text(tr("Запуск…"), color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp)
         }
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = fade.value)))
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = interfaceFade.value)))
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = blackout.value)))
     }
 }

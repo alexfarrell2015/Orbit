@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Environment
+import android.util.Log
 import android.provider.DocumentsContract
 import androidx.core.content.FileProvider
 import dev.orbit.launcher.data.DataMode
@@ -128,6 +129,7 @@ class GameLauncher(private val context: Context, private val prefs: Prefs) {
         prefs.lastGameId = game.id
         prefs.lastGamePkg = intent.component?.packageName ?: intent.`package` ?: ""
         try {
+            Log.i("OrbitLaunch", "dispatch intent package=${intent.component?.packageName ?: intent.`package` ?: ""} game=${game.id}")
             context.startActivity(intent)
         } catch (e: SecurityException) {
             // доступ до всієї папки видати не вдалося — даємо хоча б на сам файл
@@ -144,6 +146,7 @@ class GameLauncher(private val context: Context, private val prefs: Prefs) {
         prefs.inGameSince = System.currentTimeMillis()
         prefs.lastGameId = game.id
         prefs.lastGamePkg = game.packageName ?: ""
+        Log.i("OrbitLaunch", "dispatch shortcut package=${game.packageName} shortcut=${game.shortcutId} game=${game.id}")
         launcherApps.startShortcut(game.packageName!!, game.shortcutId!!, null, null, android.os.Process.myUserHandle())
         LaunchResult.Ok
     } catch (e: Exception) {

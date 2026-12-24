@@ -30,6 +30,7 @@ import java.io.File
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
+import java.util.Locale
 
 /**
  * Звідки беруться картинки (по черзі, перше знайдене перемагає):
@@ -55,9 +56,9 @@ class ArtFetcher(context: Context, private val prefs: Prefs, private val library
     val progress: StateFlow<Pair<Int, Int>?> = _progress
 
     /** Ігри без картинок, які не перевіряли або перевіряли давно (наприклад, не було інтернету) */
-    private fun needsArt(g: Game, now: Long) = !g.customArt && (
+    private fun needsArt(g: Game, now: Long) = !g.metadataChecked || (!g.customArt && (
         !g.artChecked || (g.cover == null && now - g.artCheckedAt > RETRY_MS)
-        )
+        ))
 
     /** Одночасно працює лише один прохід — інакше два потоки пишуть ті самі файли */
     private val runLock = Mutex()
@@ -127,6 +128,23 @@ class ArtFetcher(context: Context, private val prefs: Prefs, private val library
         var hero = target("hero").takeIf { isImage(it) }
         var logo = target("logo").takeIf { isImage(it) }
         var betterTitle: String? = null
+        var steamId = steamAppId(game)
+        var description = game.description
+        var screenshots = game.screenshots
+        var developer = game.developer
+        var publisher = game.publisher
+        var releaseDate = game.releaseDate
+
+        if (!game.metadataChecked || force) {
+            if (steamId == null) steamId = searchSteamAppId(searchTitle(game))
+            fetchSteamMetadata(steamId)?.let { metadata ->
+                description = metadata.description
+                screenshots = metadata.screenshots
+                developer = metadata.developer
+                publisher = metadata.publisher
+                releaseDate = metadata.releaseDate
+            }
+        }
 
         // 1. Локальні
         local(game, "covers")?.let { cover = it }
@@ -134,7 +152,7 @@ class ArtFetcher(context: Context, private val prefs: Prefs, private val library
         local(game, "logos")?.let { logo = it }
 
         // 1б. Steam: для .steam-файлів (GameNative) — офіційні картинки з магазину за номером гри, без ключа
-        steamAppId(game)?.let { id ->
+        steamId?.let { id ->
             val cdn = "https://cdn.cloudflare.steamstatic.com/steam/apps/$id"
             if (cover == null) cover = download("$cdn/library_600x900_2x.jpg", target("cover"))
                 ?: download("$cdn/library_600x900.jpg", target("cover"))
@@ -190,6 +208,13 @@ class ArtFetcher(context: Context, private val prefs: Prefs, private val library
                 artChecked = true,
                 artCheckedAt = System.currentTimeMillis(),
                 title = betterTitle ?: it.title,
+                steamAppId = steamId,
+                description = description,
+                screenshots = screenshots,
+                developer = developer,
+                publisher = publisher,
+                releaseDate = releaseDate,
+                metadataChecked = true,
             )
         }
     }
@@ -197,9 +222,37 @@ class ArtFetcher(context: Context, private val prefs: Prefs, private val library
     /** Номер гри в Steam: від Orbit PC або вміст .steam-файлу (так їх експортує GameNative) */
     private fun steamAppId(game: Game): Int? {
         game.steamAppId?.let { return it }
+        manualSteamAppId(game.title)?.let { return it }
         val path = game.path ?: return null
         if (!path.endsWith(".steam", ignoreCase = true)) return null
         return runCatching { File(path).readText().trim().toInt() }.getOrNull()
+    }
+
+    private fun manualSteamAppId(title: String): Int? {
+        val normalized = title.lowercase(Locale.ROOT)
+            .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+            .trim()
+        return when {
+            normalized.contains("need for speed hot pursuit remastered") -> 1262580
+            normalized.contains("need for speed hot pursuit") -> 47870
+            normalized.contains("need for speed most wanted") -> 1262560
+            normalized.contains("need for speed unbound") -> 1846380
+            else -> null
+        }
+    }
+
+    private fun searchSteamAppId(title: String): Int? {
+        val url = "https://store.steampowered.com/api/storesearch/?term=${enc(title)}&l=russian&cc=ru"
+        val body = get(url) ?: return null
+        val items = runCatching { json.parseToJsonElement(body).jsonObject["items"]?.jsonArray }.getOrNull() ?: return null
+        val normalized = title.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+        return items.mapNotNull { it as? JsonObject }.firstOrNull { item ->
+            val name = item["name"]?.jsonPrimitive?.content?.lowercase(Locale.ROOT)
+                ?.replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+                ?.trim()
+            name == normalized
+        }?.get("id")?.jsonPrimitive?.int
+            ?: items.mapNotNull { it as? JsonObject }.firstOrNull()?.get("id")?.jsonPrimitive?.int
     }
 
     private fun searchTitle(game: Game) = when (game.kind) {
@@ -275,6 +328,44 @@ class ArtFetcher(context: Context, private val prefs: Prefs, private val library
     }
 
     // ---------- мережа ----------
+
+    private data class SteamMetadata(
+        val description: String,
+        val screenshots: List<String>,
+        val developer: String,
+        val publisher: String,
+        val releaseDate: String,
+    )
+
+    private fun fetchSteamMetadata(appId: Int?): SteamMetadata? {
+        if (appId == null) return null
+        fun payload(language: String): JsonObject? {
+            val body = get("https://store.steampowered.com/api/appdetails?appids=$appId&l=$language&cc=ru") ?: return null
+            val app = json.parseToJsonElement(body).jsonObject["$appId"] as? JsonObject ?: return null
+            if (app["success"]?.jsonPrimitive?.content != "true") return null
+            return app["data"] as? JsonObject
+        }
+        val russian = payload("russian")
+        val english = if (russian?.get("short_description")?.jsonPrimitive?.content.isNullOrBlank()) payload("english") else null
+        val data = russian ?: english ?: payload("english") ?: return null
+
+        val russianDescription = russian?.get("short_description")?.jsonPrimitive?.content?.trim().orEmpty()
+        val englishDescription = english?.get("short_description")?.jsonPrimitive?.content?.trim().orEmpty()
+        val fallbackDescription = payload("english")?.get("short_description")?.jsonPrimitive?.content?.trim().orEmpty()
+        val description = russianDescription.ifBlank { englishDescription.ifBlank { fallbackDescription } }
+
+        val screenshots = (data["screenshots"]?.jsonArray.orEmpty()).mapNotNull { shot ->
+            (shot as? JsonObject)?.get("path_full")?.jsonPrimitive?.content
+        }
+        val developers = data["developers"]?.jsonArray?.mapNotNull {
+            (it as? kotlinx.serialization.json.JsonPrimitive)?.content
+        }.orEmpty()
+        val publishers = data["publishers"]?.jsonArray?.mapNotNull {
+            (it as? kotlinx.serialization.json.JsonPrimitive)?.content
+        }.orEmpty()
+        val releaseDate = (data["release_date"] as? JsonObject)?.get("date")?.jsonPrimitive?.content.orEmpty()
+        return SteamMetadata(description, screenshots.take(8), developers.joinToString(", "), publishers.joinToString(", "), releaseDate)
+    }
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 

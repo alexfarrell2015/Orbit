@@ -29,6 +29,13 @@ data class Game(
     val steamAppId: Int? = null,
     val coverUrl: String? = null,
     val heroUrl: String? = null,
+    /** Розширені метадані магазину, незалежно від пошуку картинок */
+    val description: String = "",
+    val screenshots: List<String> = emptyList(),
+    val developer: String = "",
+    val publisher: String = "",
+    val releaseDate: String = "",
+    val metadataChecked: Boolean = false,
     /** Локальні файли артів */
     val cover: String? = null,
     val hero: String? = null,

@@ -748,6 +748,7 @@ class HomeController(
 
     /** Викликається з UI після анімації запуску */
     fun doLaunch(game: Game) {
+        android.util.Log.i("OrbitLaunch", "dispatch lifecycle=started game=${game.id} kind=${game.kind}")
         music.pause(300)
         when (val r = app.launcher.launch(game)) {
             LaunchResult.Ok -> scope.launch {

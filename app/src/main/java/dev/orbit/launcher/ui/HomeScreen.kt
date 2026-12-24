@@ -533,9 +533,21 @@ fun GameInfo(c: HomeController, item: RowItem?, centered: Boolean = false, showB
     val theme = LocalTheme.current
     val game = (item as? RowItem.GameItem)?.game
     val align = if (centered) Alignment.CenterHorizontally else Alignment.Start
-    Column(horizontalAlignment = align, modifier = Modifier.widthIn(max = 560.dp)) {
+    Column(horizontalAlignment = align, modifier = Modifier.widthIn(max = 760.dp)) {
         when {
             game != null -> {
+                if (!centered && (game.hero != null || game.description.isNotBlank() || game.screenshots.isNotEmpty())) {
+                    val banner = game.hero ?: game.cover
+                    if (banner != null) {
+                        AsyncImage(
+                            model = artRequest(banner, c.artVersion),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxWidth().height(116.dp).clip(RoundedCornerShape(8.dp)),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
+                }
                 Box(Modifier.heightIn(min = 50.dp), contentAlignment = if (centered) Alignment.BottomCenter else Alignment.BottomStart) {
                     if (game.logo != null) {
                         AsyncImage(
@@ -555,6 +567,34 @@ fun GameInfo(c: HomeController, item: RowItem?, centered: Boolean = false, showB
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(metaLine(game), color = theme.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!centered) {
+                    val facts = listOfNotNull(
+                        game.developer.takeIf { it.isNotBlank() },
+                        game.publisher.takeIf { it.isNotBlank() },
+                        game.releaseDate.takeIf { it.isNotBlank() },
+                    ).distinct()
+                    if (facts.isNotEmpty()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(facts.joinToString("  ·  "), color = theme.text.copy(alpha = 0.72f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (game.description.isNotBlank()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(game.description, color = theme.text.copy(alpha = 0.82f), fontSize = 12.sp, lineHeight = 16.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (game.screenshots.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            itemsIndexed(game.screenshots.take(6)) { _, screenshot ->
+                                AsyncImage(
+                                    model = screenshot,
+                                    contentDescription = tr("Скриншот гри"),
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.width(180.dp).height(102.dp).clip(RoundedCornerShape(6.dp)),
+                                )
+                            }
+                        }
+                    }
+                }
                 if (showButtons) {
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
