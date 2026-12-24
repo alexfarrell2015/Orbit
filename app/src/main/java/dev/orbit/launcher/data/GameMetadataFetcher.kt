@@ -97,7 +97,7 @@ class GameMetadataFetcher {
         ).jsonObject
         val page = body["query"]?.jsonObject?.get("pages")?.jsonObject?.values?.firstOrNull()?.jsonObject
             ?: return null
-        val description = cleanHtml(page["extract"]?.jsonPrimitive?.contentOrNull.orEmpty()).take(MAX_DESCRIPTION_CHARS)
+        val description = cleanHtml(page["extract"]?.jsonPrimitive?.contentOrNull.orEmpty())
         val entityId = page["pageprops"]?.jsonObject?.get("wikibase_item")?.jsonPrimitive?.contentOrNull
         val properties = entityId?.let { wikidataProperties(it, language) }
         if (description.isBlank() && properties == null) return null
