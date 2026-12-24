@@ -126,7 +126,8 @@ class SearchState(
                 val tw = words(g.title)
                 val fileWords = words(g.path?.substringAfterLast('/')?.substringBeforeLast('.') ?: "")
                 val sysWords = words(Systems.label(g.system) + " " + (Systems.byId[g.system]?.name ?: ""))
-                val hayWords = tw + fileWords + sysWords
+                val collectionWords = g.collections.flatMap(::words)
+                val hayWords = tw + fileWords + sysWords + collectionWords
                 val initials = tw.joinToString("") { it.take(1) }
                 // кожне слово запиту — початок якогось слова в назві / файлі / системі
                 val all = q.all { w -> hayWords.any { it.startsWith(w) } }

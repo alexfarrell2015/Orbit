@@ -32,6 +32,24 @@ import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import java.util.Locale
 
+internal fun manualSteamAppId(title: String): Int? {
+    val normalized = title.lowercase(Locale.ROOT)
+        .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+        .trim()
+    val compact = normalized.replace(" ", "")
+    return when {
+        normalized.contains("need for speed") && normalized.contains("hot pursuit") &&
+            (normalized.contains("remastered") || normalized.contains("remaster")) -> 1262580
+        normalized.contains("need for speed hot pursuit remastered") -> 1262580
+        normalized.contains("need for speed hot pursuit") -> 47870
+        normalized.contains("need for speed most wanted") -> 1262560
+        normalized.contains("need for speed unbound") -> 1846380
+        compact.contains("needforspeedhotpursuitremastered") -> 1262580
+        compact.contains("nfshotpursuitremastered") -> 1262580
+        else -> null
+    }
+}
+
 /**
  * Звідки беруться картинки (по черзі, перше знайдене перемагає):
  *  0. Вибрані вручну з галереї (customArt) — не чіпаємо
@@ -135,7 +153,9 @@ class ArtFetcher(context: Context, private val prefs: Prefs, private val library
         var publisher = game.publisher
         var releaseDate = game.releaseDate
 
-        if (!game.metadataChecked || force) {
+        val metadataIncomplete = game.description.isBlank() || game.screenshots.isEmpty() ||
+            game.developer.isBlank() || game.publisher.isBlank() || game.releaseDate.isBlank()
+        if (!game.metadataChecked || metadataIncomplete || force) {
             if (steamId == null) steamId = searchSteamAppId(searchTitle(game))
             fetchSteamMetadata(steamId)?.let { metadata ->
                 description = metadata.description
@@ -214,7 +234,7 @@ class ArtFetcher(context: Context, private val prefs: Prefs, private val library
                 developer = developer,
                 publisher = publisher,
                 releaseDate = releaseDate,
-                metadataChecked = true,
+                metadataChecked = description.isNotBlank() && screenshots.isNotEmpty(),
             )
         }
     }
@@ -226,19 +246,6 @@ class ArtFetcher(context: Context, private val prefs: Prefs, private val library
         val path = game.path ?: return null
         if (!path.endsWith(".steam", ignoreCase = true)) return null
         return runCatching { File(path).readText().trim().toInt() }.getOrNull()
-    }
-
-    private fun manualSteamAppId(title: String): Int? {
-        val normalized = title.lowercase(Locale.ROOT)
-            .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
-            .trim()
-        return when {
-            normalized.contains("need for speed hot pursuit remastered") -> 1262580
-            normalized.contains("need for speed hot pursuit") -> 47870
-            normalized.contains("need for speed most wanted") -> 1262560
-            normalized.contains("need for speed unbound") -> 1846380
-            else -> null
-        }
     }
 
     private fun searchSteamAppId(title: String): Int? {
@@ -346,24 +353,34 @@ class ArtFetcher(context: Context, private val prefs: Prefs, private val library
             return app["data"] as? JsonObject
         }
         val russian = payload("russian")
-        val english = if (russian?.get("short_description")?.jsonPrimitive?.content.isNullOrBlank()) payload("english") else null
-        val data = russian ?: english ?: payload("english") ?: return null
+        val english = payload("english")
+        val data = russian ?: english ?: return null
 
         val russianDescription = russian?.get("short_description")?.jsonPrimitive?.content?.trim().orEmpty()
         val englishDescription = english?.get("short_description")?.jsonPrimitive?.content?.trim().orEmpty()
-        val fallbackDescription = payload("english")?.get("short_description")?.jsonPrimitive?.content?.trim().orEmpty()
-        val description = russianDescription.ifBlank { englishDescription.ifBlank { fallbackDescription } }
+        val description = russianDescription.ifBlank { englishDescription }
 
-        val screenshots = (data["screenshots"]?.jsonArray.orEmpty()).mapNotNull { shot ->
+        val russianScreenshots = russian?.get("screenshots")?.jsonArray.orEmpty()
+        val englishScreenshots = english?.get("screenshots")?.jsonArray.orEmpty()
+        val screenshotPayload = if (russianScreenshots.isNotEmpty()) russianScreenshots else englishScreenshots
+        val screenshots = screenshotPayload.mapNotNull { shot ->
             (shot as? JsonObject)?.get("path_full")?.jsonPrimitive?.content
         }
-        val developers = data["developers"]?.jsonArray?.mapNotNull {
+        val russianDevelopers = russian?.get("developers")?.jsonArray.orEmpty()
+        val englishDevelopers = english?.get("developers")?.jsonArray.orEmpty()
+        val developersPayload = if (russianDevelopers.isNotEmpty()) russianDevelopers else englishDevelopers
+        val developers = developersPayload.mapNotNull {
             (it as? kotlinx.serialization.json.JsonPrimitive)?.content
         }.orEmpty()
-        val publishers = data["publishers"]?.jsonArray?.mapNotNull {
+        val russianPublishers = russian?.get("publishers")?.jsonArray.orEmpty()
+        val englishPublishers = english?.get("publishers")?.jsonArray.orEmpty()
+        val publishersPayload = if (russianPublishers.isNotEmpty()) russianPublishers else englishPublishers
+        val publishers = publishersPayload.mapNotNull {
             (it as? kotlinx.serialization.json.JsonPrimitive)?.content
         }.orEmpty()
-        val releaseDate = (data["release_date"] as? JsonObject)?.get("date")?.jsonPrimitive?.content.orEmpty()
+        val releaseDate = (russian?.get("release_date") as? JsonObject)?.get("date")?.jsonPrimitive?.content?.trim()
+            ?.ifBlank { (english?.get("release_date") as? JsonObject)?.get("date")?.jsonPrimitive?.content?.trim().orEmpty() }
+            ?: (english?.get("release_date") as? JsonObject)?.get("date")?.jsonPrimitive?.content?.trim().orEmpty()
         return SteamMetadata(description, screenshots.take(8), developers.joinToString(", "), publishers.joinToString(", "), releaseDate)
     }
 

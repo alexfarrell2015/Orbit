@@ -98,7 +98,7 @@ class Prefs(context: Context) {
     /** 0 малі, 1 середні, 2 великі */
     var tileSize by int("tile_size", 1)
     /** warp | portal | ps5 | none */
-    var launchAnim by str("launch_anim", "warp")
+    var launchAnim by str("launch_anim", "ps5")
     var homeCount by int("home_count", 12)
     var homeShortcuts by bool("home_shortcuts", true)
     var hiddenTabs: Set<String>

@@ -23,4 +23,13 @@ class LaunchSequenceTest {
     fun disabledAnimationStillDispatchesDirectly() {
         assertEquals(listOf(LaunchPhase.Dispatch), launchPhaseFor("none"))
     }
+
+    @Test
+    fun ps5SequenceNeverDispatchesBeforeArtworkAndSoundPhases() {
+        val phases = launchPhaseFor("ps5")
+        assertEquals(LaunchPhase.InterfaceFade, phases[0])
+        assertEquals(LaunchPhase.FullscreenArtwork, phases[1])
+        assertEquals(LaunchPhase.ConsoleSound, phases[2])
+        assertEquals(LaunchPhase.Dispatch, phases.last())
+    }
 }

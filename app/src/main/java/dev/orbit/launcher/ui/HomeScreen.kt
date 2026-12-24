@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -532,6 +533,7 @@ fun artRequest(path: String, artVersion: Int): ImageRequest {
 fun GameInfo(c: HomeController, item: RowItem?, centered: Boolean = false, showButtons: Boolean = true) {
     val theme = LocalTheme.current
     val game = (item as? RowItem.GameItem)?.game
+    LaunchedEffect(game?.id) { c.infoScreenshotIndex = 0 }
     val align = if (centered) Alignment.CenterHorizontally else Alignment.Start
     Column(horizontalAlignment = align, modifier = Modifier.widthIn(max = 760.dp)) {
         when {
@@ -543,7 +545,7 @@ fun GameInfo(c: HomeController, item: RowItem?, centered: Boolean = false, showB
                             model = artRequest(banner, c.artVersion),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxWidth().height(116.dp).clip(RoundedCornerShape(8.dp)),
+                            modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(8.dp)),
                         )
                         Spacer(Modifier.height(8.dp))
                     }
@@ -577,19 +579,60 @@ fun GameInfo(c: HomeController, item: RowItem?, centered: Boolean = false, showB
                         Spacer(Modifier.height(4.dp))
                         Text(facts.joinToString("  ·  "), color = theme.text.copy(alpha = 0.72f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    if (game.description.isNotBlank()) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(game.description, color = theme.text.copy(alpha = 0.82f), fontSize = 12.sp, lineHeight = 16.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    }
-                    if (game.screenshots.isNotEmpty()) {
-                        Spacer(Modifier.height(8.dp))
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            itemsIndexed(game.screenshots.take(6)) { _, screenshot ->
-                                AsyncImage(
-                                    model = screenshot,
-                                    contentDescription = tr("Скриншот гри"),
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.width(180.dp).height(102.dp).clip(RoundedCornerShape(6.dp)),
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Column(Modifier.weight(0.9f).fillMaxHeight()) {
+                            if (game.description.isNotBlank()) {
+                                Text(
+                                    tr("Про гру"), color = theme.dim, fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    game.description, color = theme.text.copy(alpha = 0.82f),
+                                    fontSize = 13.sp, lineHeight = 18.sp,
+                                    maxLines = 5, overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        if (game.screenshots.isNotEmpty()) {
+                            val screenshotState = rememberLazyListState()
+                            LaunchedEffect(game.id, c.infoScreenshotIndex) {
+                                screenshotState.animateScrollToItem(c.infoScreenshotIndex.coerceIn(0, game.screenshots.lastIndex))
+                            }
+                            Column(Modifier.weight(1.1f)) {
+                                Text(
+                                    tr("Скриншоти"), color = theme.dim, fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                LazyRow(
+                                    state = screenshotState,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    itemsIndexed(game.screenshots.take(8)) { i, screenshot ->
+                                        val selected = i == c.infoScreenshotIndex
+                                        AsyncImage(
+                                            model = screenshot,
+                                            contentDescription = tr("Скриншот гри"),
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .width(if (selected) 260.dp else 220.dp)
+                                                .height(if (selected) 146.dp else 124.dp)
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .border(
+                                                    if (selected) 2.dp else 0.dp,
+                                                    if (selected) theme.text else Color.Transparent,
+                                                    RoundedCornerShape(6.dp),
+                                                )
+                                                .clickable { c.infoScreenshotIndex = i },
+                                        )
+                                    }
+                                }
+                                Text(
+                                    "L2 / R2  ${c.infoScreenshotIndex + 1}/${game.screenshots.take(8).size}",
+                                    color = theme.dim, fontSize = 10.sp,
+                                    modifier = Modifier.padding(top = 4.dp),
                                 )
                             }
                         }

@@ -127,6 +127,7 @@ class HomeController(
     var form by mutableStateOf<TextForm?>(null)
     var toast by mutableStateOf<String?>(null)
     var launching by mutableStateOf<Game?>(null)
+    var infoScreenshotIndex by mutableIntStateOf(0)
     /** Йде анімація запуску лаунчера */
     var booting by mutableStateOf(false)
 
@@ -507,6 +508,14 @@ class HomeController(
         if (b == Btn.Guide && launching == null) { openQuick(); return }
         search?.let { if (launching == null && form == null) { handleSearchButton(it, b); return } }
         if (launching != null) return
+        if (b == Btn.L2 || b == Btn.R2) {
+            currentGame?.screenshots?.takeIf { it.isNotEmpty() }?.let {
+                val gallerySize = it.take(8).size
+                infoScreenshotIndex = ((infoScreenshotIndex + if (b == Btn.R2) 1 else -1) % gallerySize + gallerySize) % gallerySize
+                sounds.play(Sounds.S.Move)
+                return
+            }
+        }
         form?.let { f ->
             when (b) {
                 Btn.B -> { form = null; sounds.play(Sounds.S.Back) }
@@ -751,14 +760,18 @@ class HomeController(
         android.util.Log.i("OrbitLaunch", "dispatch lifecycle=started game=${game.id} kind=${game.kind}")
         music.pause(300)
         when (val r = app.launcher.launch(game)) {
-            LaunchResult.Ok -> scope.launch {
-                app.library.edit(game.id) { it.copy(lastPlayed = System.currentTimeMillis(), playCount = it.playCount + 1) }
-                selByTab["home"] = 0
-                // якщо емулятор так і не відкрився — не лишаємо чорний екран
-                delay(5000)
-                launching = null
+            LaunchResult.Ok -> {
+                android.util.Log.i("OrbitLaunch", "dispatch lifecycle=accepted game=${game.id}")
+                scope.launch {
+                    app.library.edit(game.id) { it.copy(lastPlayed = System.currentTimeMillis(), playCount = it.playCount + 1) }
+                    selByTab["home"] = 0
+                    // якщо емулятор так і не відкрився — не лишаємо чорний екран
+                    delay(5000)
+                    launching = null
+                }
             }
             is LaunchResult.Error -> {
+                android.util.Log.e("OrbitLaunch", "dispatch lifecycle=error game=${game.id} error=${r.message}")
                 launching = null
                 showToast(r.message)
             }
@@ -1005,7 +1018,7 @@ class HomeController(
             cycle(tr("Розмір плиток"), listOf(0 to tr("малі"), 1 to tr("середні"), 2 to tr("великі")), prefs.tileSize) { prefs.tileSize = it },
             cycle(
                 tr("Анімація запуску"),
-                listOf("warp" to tr("гіперстрибок"), "portal" to tr("портал"), "ps5" to tr("наїзд камери"), "none" to tr("без анімації")),
+                listOf("ps5" to tr("PS5"), "warp" to tr("гіперстрибок"), "portal" to tr("портал"), "none" to tr("без анімації")),
                 prefs.launchAnim,
             ) { prefs.launchAnim = it },
             cycle(

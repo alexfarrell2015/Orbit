@@ -171,23 +171,26 @@ private fun PortalLaunch(c: HomeController, game: Game, accent: Color) {
 private fun CameraLaunch(c: HomeController, game: Game) {
     val zoom = remember { Animatable(1f) }
     val interfaceFade = remember { Animatable(0f) }
+    val artworkAlpha = remember { Animatable(0f) }
     val blackout = remember { Animatable(0f) }
     val logo = remember { Animatable(0f) }
     LaunchedEffect(game.id) {
+        Log.i("OrbitLaunch", "PS5 lifecycle=started game=${game.id}")
         Log.i("OrbitLaunch", "PS5 phase=interface_fade game=${game.id}")
-        interfaceFade.animateTo(1f, tween(260, easing = FastOutSlowInEasing))
+        interfaceFade.animateTo(1f, tween(300, easing = FastOutSlowInEasing))
 
         Log.i("OrbitLaunch", "PS5 phase=fullscreen_artwork game=${game.id}")
-        coroutineScope {
-            launch { interfaceFade.animateTo(0f, tween(520, easing = FastOutSlowInEasing)) }
-            launch { zoom.animateTo(1.18f, tween(1500, easing = FastOutSlowInEasing)) }
-            launch { logo.animateTo(1f, tween(620)) }
-        }
-        c.sounds.play(Sounds.S.Launch)
+        launch { artworkAlpha.animateTo(1f, tween(520, easing = FastOutSlowInEasing)) }
+        launch { interfaceFade.animateTo(0f, tween(520, easing = FastOutSlowInEasing)) }
+        launch { zoom.animateTo(1.18f, tween(1500, easing = FastOutSlowInEasing)) }
+        launch { logo.animateTo(1f, tween(620)) }
+        delay(520)
         Log.i("OrbitLaunch", "PS5 phase=console_sound game=${game.id}")
-        delay(950)
+        c.sounds.play(Sounds.S.Launch)
+        delay(1050)
         blackout.animateTo(1f, tween(280))
         Log.i("OrbitLaunch", "PS5 phase=dispatch game=${game.id}")
+        Log.i("OrbitLaunch", "PS5 lifecycle=dispatching game=${game.id}")
         c.doLaunch(game)
     }
     val theme = LocalTheme.current
@@ -196,7 +199,11 @@ private fun CameraLaunch(c: HomeController, game: Game) {
         if (bg != null) {
             AsyncImage(
                 model = artRequest(bg, c.artVersion), contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = zoom.value; scaleY = zoom.value },
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    scaleX = zoom.value
+                    scaleY = zoom.value
+                    alpha = artworkAlpha.value
+                },
             )
         }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)))))
