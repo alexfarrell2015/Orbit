@@ -27,6 +27,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -118,6 +121,14 @@ fun MenuOverlay(c: HomeController, menu: Menu, accent: Color) {
                             .padding(horizontal = 14.dp, vertical = 11.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        item.icon?.let { icon ->
+                            Icon(
+                                icon,
+                                contentDescription = null,
+                                tint = if (selected) selFg else Muted,
+                                modifier = Modifier.padding(end = 12.dp),
+                            )
+                        }
                         Text(
                             item.label,
                             color = if (selected) selFg else theme.text,
@@ -151,7 +162,7 @@ fun FormOverlay(c: HomeController, form: TextForm) {
     LaunchedEffect(form) { runCatching { first.requestFocus() } }
 
     Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)),
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).verticalScroll(rememberScrollState()),
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(

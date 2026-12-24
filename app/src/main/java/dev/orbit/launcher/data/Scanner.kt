@@ -140,7 +140,8 @@ object AndroidApps {
             .map { ai ->
                 @Suppress("DEPRECATION")
                 val game = ai.category == ApplicationInfo.CATEGORY_GAME ||
-                    (ai.flags and ApplicationInfo.FLAG_IS_GAME) != 0
+                    (ai.flags and ApplicationInfo.FLAG_IS_GAME) != 0 ||
+                    GameIdentity.isKnownGame(pm.getApplicationLabel(ai).toString(), ai.packageName)
                 InstalledApp(ai.packageName, pm.getApplicationLabel(ai).toString(), game)
             }
             .sortedBy { it.label.lowercase() }
@@ -148,9 +149,32 @@ object AndroidApps {
 
     fun toGame(app: InstalledApp) = Game(
         id = "app:${app.packageName}",
-        title = app.label,
+        title = GameIdentity.canonicalTitle(app.label, app.packageName),
         kind = GameKind.ANDROID,
         system = Systems.ANDROID,
         packageName = app.packageName,
     )
+}
+
+object GameIdentity {
+    fun isKnownGame(title: String, packageName: String? = null): Boolean {
+        val identity = "${title.lowercase()} ${packageName.orEmpty().lowercase()}"
+            .replace(Regex("[^\\p{L}\\p{N}]"), "")
+        return listOf("hearthstone", "dota2", "worldofwarcraft", "warcraft", "diablo").any(identity::contains) ||
+            Regex("(^|[^a-z])dota([^a-z]|$)", RegexOption.IGNORE_CASE).containsMatchIn("$title $packageName")
+    }
+
+    fun canonicalTitle(title: String, packageName: String? = null): String {
+        val identity = "${title.lowercase()} ${packageName.orEmpty().lowercase()}"
+            .replace(Regex("[^\\p{L}\\p{N}]"), "")
+        return when {
+            "hearthstone" in identity -> "Hearthstone"
+            "dota2" in identity || Regex("(^|[^a-z])dota([^a-z]|$)", RegexOption.IGNORE_CASE).containsMatchIn("$title $packageName") -> "Dota 2"
+            "worldofwarcraft" in identity || identity.contains("warcraft") || identity.contains("wow") -> "World of Warcraft"
+            "diabloimmortal" in identity -> "Diablo Immortal"
+            "diabloiv" in identity || "diablo4" in identity -> "Diablo IV"
+            "diablo" in identity -> "Diablo"
+            else -> title
+        }
+    }
 }

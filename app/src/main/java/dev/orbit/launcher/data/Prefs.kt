@@ -67,10 +67,14 @@ class Prefs(context: Context) {
     // ---- колір ----
     var coverAccent by bool("cover_accent", false)
 
-    /** Мова інтерфейсу: uk / en / ru; порожньо — як у системи */
-    var uiLang by str("ui_lang", "")
+    /** Мова інтерфейсу: uk / en / ru */
+    var uiLang by str("ui_lang", "ru")
     /** Розкладка екранної клавіатури пошуку: 0 EN, 1 УКР, 2 РУС */
-    var searchLang by int("search_lang", 0)
+    var searchLang by int("search_lang", 2)
+    /** Persistent user-defined game sections, ordered as displayed in the navigation bar. */
+    var customSections: List<String>
+        get() = sp.getString("custom_sections", "").orEmpty().split('\n').filter { it.isNotBlank() }
+        set(value) = sp.edit { putString("custom_sections", value.distinct().filter { it.isNotBlank() }.joinToString("\n")) }
     /** Анімація запуску самого лаунчера */
     var bootIntro by bool("boot_intro", true)
     /** orbit | slices | pulse | cartridge | warp | crt | random */
@@ -98,7 +102,7 @@ class Prefs(context: Context) {
     /** 0 малі, 1 середні, 2 великі */
     var tileSize by int("tile_size", 1)
     /** warp | portal | ps5 | none */
-    var launchAnim by str("launch_anim", "warp")
+    var launchAnim by str("launch_anim", "ps5")
     var homeCount by int("home_count", 12)
     var homeShortcuts by bool("home_shortcuts", true)
     var hiddenTabs: Set<String>

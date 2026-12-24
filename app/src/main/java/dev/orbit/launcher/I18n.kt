@@ -7,13 +7,13 @@ import java.util.Locale
 
 /**
  * Мова інтерфейсу. Ключ — український текст (так код лишається читабельним),
- * переклади — у словниках EN і RU. Чого немає в словнику, показується українською.
+ * переклади — у словниках EN і RU; російський режим не повертає український ключ.
  */
 object I18n {
     val languages = listOf("uk" to "Українська", "en" to "English", "ru" to "Русский")
 
     /** Стан Compose — зміна мови одразу перемальовує інтерфейс */
-    var lang by mutableStateOf("uk")
+    var lang by mutableStateOf("ru")
 
     fun systemDefault(): String = when (Locale.getDefault().language) {
         "uk" -> "uk"
@@ -22,8 +22,8 @@ object I18n {
     }
 
     fun t(uk: String): String = when (lang) {
-        "en" -> EN[uk] ?: uk
-        "ru" -> RU[uk] ?: uk
+        "en" -> EN[uk] ?: "Unavailable"
+        "ru" -> RU[uk] ?: EN[uk] ?: "Информация отсутствует"
         else -> uk
     }
 
@@ -371,6 +371,52 @@ object I18n {
         "— Найбільше цього тижня —" to "— Most played this week —",
         "🎮 Заряд геймпада %s%%" to "🎮 Controller battery %s%%",
         "🔋 Заряд телефона %s%% — підключи зарядку" to "🔋 Phone battery %s%% — plug in the charger",
+        "+ Новий розділ…" to "+ New section…",
+        "B / ↓ провести вниз — повернутися · ← / → — скріншоти · A — грати" to "B / swipe down — back · ← / → — screenshots · A — play",
+        "Steam App ID" to "Steam App ID",
+        "Steam App ID має бути числом" to "Steam App ID must be a number",
+        "Інформація про гру" to "Game information",
+        "Без розділу" to "Uncategorized",
+        "Дата виходу" to "Release date",
+        "Дата виходу: %s" to "Release date: %s",
+        "Деталі" to "Details",
+        "Жанри" to "Genres",
+        "Жанри: %s" to "Genres: %s",
+        "Завантаження інформації про гру…" to "Loading game information…",
+        "Змінено вручну" to "Manually edited",
+        "Змінити інформацію" to "Edit information",
+        "Знімки" to "Screenshots",
+        "Знімок екрана гри" to "Game screenshot",
+        "Зіграно: %s" to "Playtime: %s",
+        "Зіставте гру за Steam App ID або заповніть поля вручну. Steam та Wikipedia — безкоштовні джерела." to "Match by Steam App ID or fill in the fields manually. Steam and Wikipedia are free sources.",
+        "КЛАВІАТУРА ORBIT" to "ORBIT KEYBOARD",
+        "Метадані за цим ID не знайдено" to "No metadata found for this ID",
+        "Назва розділу" to "Section name",
+        "Налаштування Android" to "Android settings",
+        "Не вдалося відкрити вибір файлів" to "Couldn't open the file picker",
+        "Не вдалося відкрити налаштування Android" to "Couldn't open Android settings",
+        "Немає даних" to "No data",
+        "Опис" to "Description",
+        "Опис недоступний. Ви можете зіставити гру вручну в меню «Інформація про гру»." to "Description unavailable. Match the game manually from the “Game information” menu.",
+        "Перемістити в розділ" to "Move to section",
+        "Перемістити вище" to "Move up",
+        "Перемістити нижче" to "Move down",
+        "Проведіть угору або натисніть ↓, щоб відкрити деталі гри" to "Swipe up or press ↓ to open game details",
+        "Результати" to "Results",
+        "Розробник" to "Developer",
+        "Розробник: %s" to "Developer: %s",
+        "Видавець" to "Publisher",
+        "Видавець: %s" to "Publisher: %s",
+        "Можливості" to "Features",
+        "Можливості: %s" to "Features: %s",
+        "Скріншоти" to "Screenshots",
+        "Скріншоти (URL через пробіл)" to "Screenshots (space-separated URLs)",
+        "Скріншоти відсутні — додайте URL через «Інформація про гру»." to "No screenshots — add URLs from “Game information”.",
+        "Файли" to "Files",
+        "↓ Деталі гри" to "↓ Game details",
+        "Джерело метаданих: Steam / Wikipedia або ручний запис" to "Metadata source: Steam / Wikipedia or manually entered",
+        "Інформація збережена" to "Information saved",
+        "Автоматичне зіставлення скинуто" to "Automatic matching reset",
     )
 
     private val RU = mapOf(
@@ -713,10 +759,56 @@ object I18n {
         "— Найбільше цього тижня —" to "— Больше всего на этой неделе —",
         "🎮 Заряд геймпада %s%%" to "🎮 Заряд геймпада %s%%",
         "🔋 Заряд телефона %s%% — підключи зарядку" to "🔋 Заряд телефона %s%% — подключи зарядку",
+        "+ Новий розділ…" to "+ Новый раздел…",
+        "B / ↓ провести вниз — повернутися · ← / → — скріншоти · A — грати" to "B / ↑ — назад · ← / → — скриншоты · A — играть",
+        "Steam App ID" to "Steam App ID",
+        "Steam App ID має бути числом" to "Steam App ID должен быть числом",
+        "Інформація про гру" to "Информация об игре",
+        "Без розділу" to "Без раздела",
+        "Дата виходу" to "Дата выхода",
+        "Дата виходу: %s" to "Дата выхода: %s",
+        "Деталі" to "Детали",
+        "Жанри" to "Жанры",
+        "Жанри: %s" to "Жанры: %s",
+        "Завантаження інформації про гру…" to "Загрузка информации об игре…",
+        "Змінено вручну" to "Изменено вручную",
+        "Змінити інформацію" to "Изменить информацию",
+        "Знімки" to "Скриншоты",
+        "Знімок екрана гри" to "Скриншот игры",
+        "Зіграно: %s" to "Время в игре: %s",
+        "Зіставте гру за Steam App ID або заповніть поля вручну. Steam та Wikipedia — безкоштовні джерела." to "Сопоставьте игру по Steam App ID или заполните поля вручную. Steam и Wikipedia — бесплатные источники.",
+        "КЛАВІАТУРА ORBIT" to "КЛАВИАТУРА ORBIT",
+        "Метадані за цим ID не знайдено" to "По этому ID данные не найдены",
+        "Назва розділу" to "Название раздела",
+        "Налаштування Android" to "Настройки Android",
+        "Не вдалося відкрити вибір файлів" to "Не удалось открыть выбор файлов",
+        "Не вдалося відкрити налаштування Android" to "Не удалось открыть настройки Android",
+        "Немає даних" to "Нет данных",
+        "Опис" to "Описание",
+        "Опис недоступний. Ви можете зіставити гру вручну в меню «Інформація про гру»." to "Описание недоступно. Сопоставьте игру вручную в меню «Информация об игре».",
+        "Перемістити в розділ" to "Переместить в раздел",
+        "Перемістити вище" to "Переместить выше",
+        "Перемістити нижче" to "Переместить ниже",
+        "Проведіть угору або натисніть ↓, щоб відкрити деталі гри" to "Проведите вверх или нажмите ↓, чтобы открыть сведения об игре",
+        "Результати" to "Результаты",
+        "Розробник" to "Разработчик",
+        "Розробник: %s" to "Разработчик: %s",
+        "Видавець" to "Издатель",
+        "Видавець: %s" to "Издатель: %s",
+        "Можливості" to "Особенности",
+        "Можливості: %s" to "Особенности: %s",
+        "Скріншоти" to "Скриншоты",
+        "Скріншоти (URL через пробіл)" to "Скриншоты (URL через пробел)",
+        "Скріншоти відсутні — додайте URL через «Інформація про гру»." to "Скриншотов нет — добавьте URL через «Информация об игре».",
+        "Файли" to "Файлы",
+        "↓ Деталі гри" to "↓ Сведения об игре",
+        "Джерело метаданих: Steam / Wikipedia або ручний запис" to "Источник данных: Steam / Wikipedia или ручной ввод",
+        "Інформація збережена" to "Информация сохранена",
+        "Автоматичне зіставлення скинуто" to "Автоматическое сопоставление сброшено",
     )
 }
 
 /** Переклад рядка: tr("Знайдено ігор: %s", n) */
 fun tr(uk: String): String = I18n.t(uk)
 
-fun tr(uk: String, vararg args: Any?): String = runCatching { I18n.t(uk).format(*args) }.getOrElse { uk.format(*args) }
+fun tr(uk: String, vararg args: Any?): String = I18n.t(uk).format(*args)

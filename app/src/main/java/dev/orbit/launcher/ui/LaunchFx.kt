@@ -15,11 +15,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -152,43 +157,84 @@ private fun PortalLaunch(c: HomeController, game: Game, accent: Color) {
     }
 }
 
-/** Наїзд камери (як на PS5): фон гри наближається, з'являється логотип, затемнення */
+/** Fullscreen game-art handoff: cover UI, reveal hero art and logo, then launch under a soft fade. */
 @Composable
 private fun CameraLaunch(c: HomeController, game: Game) {
-    val zoom = remember { Animatable(1f) }
-    val fade = remember { Animatable(0f) }
-    val logo = remember { Animatable(0f) }
-    LaunchedEffect(game.id) {
+    val backgroundPath = game.hero ?: game.cover
+    var backgroundReady by remember(game.id) { mutableStateOf(backgroundPath == null) }
+    var logoReady by remember(game.id) { mutableStateOf(game.logo == null) }
+    var logoFailed by remember(game.id) { mutableStateOf(false) }
+    val curtain = remember(game.id) { Animatable(0f) }
+    val artwork = remember(game.id) { Animatable(0f) }
+    val zoom = remember(game.id) { Animatable(1.02f) }
+    val logo = remember(game.id) { Animatable(0f) }
+    val exitFade = remember(game.id) { Animatable(0f) }
+    LaunchedEffect(game.id, backgroundReady, logoReady) {
+        if (!backgroundReady || !logoReady) return@LaunchedEffect
         coroutineScope {
-            launch { zoom.animateTo(1.25f, tween(1300, easing = FastOutSlowInEasing)) }
-            launch { logo.animateTo(1f, tween(500)) }
+            launch { curtain.animateTo(1f, tween(260, easing = FastOutSlowInEasing)) }
+            launch { zoom.animateTo(1.09f, tween(1900, easing = FastOutSlowInEasing)) }
+            delay(220)
+            launch { artwork.animateTo(1f, tween(420, easing = FastOutSlowInEasing)) }
+            delay(300)
+            c.sounds.play(Sounds.S.Launch)
+            launch { logo.animateTo(1f, tween(540, easing = FastOutSlowInEasing)) }
             delay(850)
-            fade.animateTo(1f, tween(450))
+            exitFade.animateTo(0.78f, tween(360, easing = FastOutSlowInEasing))
         }
         c.doLaunch(game)
     }
     val theme = LocalTheme.current
-    Box(Modifier.fillMaxSize().background(theme.bg), contentAlignment = Alignment.Center) {
-        val bg = game.hero ?: game.cover
-        if (bg != null) {
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = curtain.value)))
+        if (backgroundPath != null) {
             AsyncImage(
-                model = artRequest(bg, c.artVersion), contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = zoom.value; scaleY = zoom.value },
+                model = artRequest(backgroundPath, c.artVersion),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                onSuccess = { backgroundReady = true },
+                onError = { backgroundReady = true },
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    scaleX = zoom.value
+                    scaleY = zoom.value
+                    alpha = artwork.value
+                },
+            )
+        } else if (backgroundPath == null) {
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.radialGradient(listOf(Color(0xFF27324A), Color(0xFF090B12))),
+                ).graphicsLayer { alpha = artwork.value },
             )
         }
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)))))
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.graphicsLayer {
-            alpha = logo.value
-            translationY = (1f - logo.value) * 40f
-        }) {
-            if (game.logo != null) {
-                AsyncImage(model = artRequest(game.logo, c.artVersion), contentDescription = null, modifier = Modifier.height(110.dp))
+        Box(
+            Modifier.fillMaxSize()
+                .graphicsLayer { alpha = artwork.value }
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)))),
+        )
+        Column(
+            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.72f).padding(start = 56.dp, bottom = 64.dp)
+                .graphicsLayer {
+                    alpha = logo.value
+                    translationY = (1f - logo.value) * 24.dp.toPx()
+                },
+            horizontalAlignment = Alignment.Start,
+        ) {
+            if (game.logo != null && !logoFailed) {
+                AsyncImage(
+                    model = artRequest(game.logo, c.artVersion),
+                    contentDescription = game.title,
+                    contentScale = ContentScale.Fit,
+                    onSuccess = { logoReady = true },
+                    onError = { logoReady = true; logoFailed = true },
+                    modifier = Modifier.height(112.dp).fillMaxWidth(0.78f),
+                )
             } else {
                 Text(game.title, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(16.dp))
             Text(tr("Запуск…"), color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp)
         }
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = fade.value)))
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = exitFade.value)))
     }
 }

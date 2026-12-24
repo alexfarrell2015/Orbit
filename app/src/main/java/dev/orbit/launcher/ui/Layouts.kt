@@ -129,7 +129,7 @@ fun RowLayout(c: HomeController, accent: Color) {
             }
         }
         Box(Modifier.fillMaxWidth().padding(start = 40.dp, end = 40.dp, top = 6.dp), contentAlignment = if (theme.centered) Alignment.TopCenter else Alignment.TopStart) {
-            GameInfo(c, c.current, centered = theme.centered)
+            GameInfo(c, c.current, centered = theme.centered, showDetails = theme.id == "orbit")
         }
         Spacer(Modifier.weight(1f))
         HintBar(c)
