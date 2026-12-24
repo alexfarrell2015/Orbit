@@ -151,14 +151,15 @@ class GameMetadataFetcher {
             return response.body?.string() ?: error("Steam returned an empty response")
         }
 
-        private inline fun <T> sourceOrNull(source: String, block: () -> T?): T? = try {
-            block()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "$source lookup failed", e)
-            null
-        }
+    }
+
+    private fun <T> sourceOrNull(source: String, block: () -> T?): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "$source lookup failed", e)
+        null
     }
 
     private fun cleanHtml(value: String): String =

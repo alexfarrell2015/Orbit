@@ -725,7 +725,7 @@ private fun ExpandedGameDetails(c: HomeController, game: Game, accent: Color) {
 
     Box(Modifier.fillMaxSize().background(theme.bg)) {
         AsyncImage(
-            model = artRequest(game.hero ?: game.cover, c.artVersion),
+            model = (game.hero ?: game.cover)?.let { artRequest(it, c.artVersion) },
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize().alpha(0.16f),
